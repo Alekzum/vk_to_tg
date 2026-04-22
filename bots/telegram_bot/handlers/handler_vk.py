@@ -37,6 +37,8 @@ import asyncio
 from utils.my_logging import getLogger
 import re
 
+from . import save_user_to_data, load_user_from_data
+
 
 logger = getLogger(__name__)
 rt = Router(name=__name__)
@@ -120,7 +122,7 @@ async def prepare_done_callback(user_id: int, bg_manager: BaseDialogManager):
 
     Args:
         user_id (int): User's ID
-        bg_manager (BaseDialogManager): Background manager
+        bg_manager (BaseDialogManager): Background dialog_manager
 
     Returns:
         Callable: Function to provide into `task.add_done_callback()`
@@ -234,7 +236,7 @@ class HandlerVKThings:
     # # Reply section
     @staticmethod
     async def maybe_reply_photo(  # IDK ABOUT THIS.
-        msg: Message, message_input: MessageInput, manager: DialogManager
+        msg: Message, message_input: MessageInput, dialog_manager: DialogManager
     ):
         if not (usr := msg.from_user):
             return
@@ -265,13 +267,15 @@ class HandlerVKThings:
             msg_in=vk_message.peer_id,
             mgs_name=await get_dialog_name(api, vk_message.peer_id),
         )
-        manager.dialog_data.update(msg_data)
-        await manager.start(VKBotStates.Answer.SEND_MESSAGE, data=msg_data)
+        dialog_manager.dialog_data.update(msg_data)
+        await dialog_manager.start(
+            VKBotStates.Answer.SEND_MESSAGE, data=msg_data
+        )
 
     # region maybe_reply_text
     @staticmethod
     async def maybe_reply_text(
-        msg: Message, message_input: MessageInput, manager: DialogManager
+        msg: Message, message_input: MessageInput, dialog_manager: DialogManager
     ):
         assert (rtm := msg.reply_to_message)
         if not (usr := msg.from_user):
@@ -296,14 +300,16 @@ class HandlerVKThings:
             msg_in=vk_message.peer_id,
             msg_name=await get_dialog_name(api, vk_message.peer_id),
         )
-        manager.dialog_data.update(msg_data)
-        await manager.start(VKBotStates.Answer.SEND_MESSAGE, data=msg_data)
+        dialog_manager.dialog_data.update(msg_data)
+        await dialog_manager.start(
+            VKBotStates.Answer.SEND_MESSAGE, data=msg_data
+        )
 
     # region maybe_send_photo
     # # Send section
     @staticmethod
     async def maybe_send_photo(  # IDK ABOUT THIS.
-        msg: Message, message_input: MessageInput, manager: DialogManager
+        msg: Message, message_input: MessageInput, dialog_manager: DialogManager
     ):
         if not (photos := msg.photo):
             return
@@ -317,16 +323,18 @@ class HandlerVKThings:
             msg_in=None,
             msg_name=None,
         )
-        manager.dialog_data.update(msg_data)
-        if manager.dialog_data["msg_act"] != "send":
+        dialog_manager.dialog_data.update(msg_data)
+        if dialog_manager.dialog_data["msg_act"] != "send":
             raise RuntimeError
 
-        await manager.start(VKBotStates.Answer.MAYBE_CHOOSE_CHAT, data=msg_data)
+        await dialog_manager.start(
+            VKBotStates.Answer.MAYBE_CHOOSE_CHAT, data=msg_data
+        )
 
     # region maybe_send_text
     @staticmethod
     async def maybe_send_text(
-        msg: Message, message_input: MessageInput, manager: DialogManager
+        msg: Message, message_input: MessageInput, dialog_manager: DialogManager
     ):
         msg_data = dict(
             msg_act="send",
@@ -336,23 +344,24 @@ class HandlerVKThings:
             msg_in=None,
             msg_name=None,
         )
-        manager.dialog_data.update(msg_data)
+        dialog_manager.dialog_data.update(msg_data)
 
-        await manager.start(VKBotStates.Answer.MAYBE_CHOOSE_CHAT, data=msg_data)
+        await dialog_manager.start(
+            VKBotStates.Answer.MAYBE_CHOOSE_CHAT, data=msg_data
+        )
 
     # region on_menu
     @staticmethod
-    async def on_before_polling(
-        manager: DialogManager, bot: Bot, *args, **kwargs
-    ):
-        user: types.User = manager.middleware_data["user"]
+    async def on_before_polling(dialog_manager: DialogManager, *args, **kwargs):
+        user = await load_user_from_data(dialog_manager=dialog_manager)
+        bot: Bot = dialog_manager.middleware_data["bot"]
         assert user
         polling_state_manager = UserSettingsManager(user.id).polling_state
         polling_state = await polling_state_manager.get()
         if polling_state is None:
             return dict(message="Не нашли необходимые данные :(")
 
-        ctx = manager.current_context()
+        ctx = dialog_manager.current_context()
         prev_state = ctx.state.group._get_all_states()[
             ctx.state.group._get_all_states().index(ctx.state) - 1
         ]
@@ -378,15 +387,17 @@ class HandlerVKThings:
 
     # region on_start_polling
     @staticmethod
-    async def on_polling(bot: Bot, manager: DialogManager, *args, **kwargs):
-        user: types.User = manager.middleware_data["user"]
+    async def on_polling(
+        bot: Bot, dialog_manager: DialogManager, *args, **kwargs
+    ):
+        user = await load_user_from_data(dialog_manager=dialog_manager)
         assert user
         polling_state_manager = UserSettingsManager(user.id).polling_state
         result = await polling_state_manager.get()
         if result is None:
             return dict(message="Не нашли необходимые данные :(")
 
-        ctx = manager.current_context()
+        ctx = dialog_manager.current_context()
         prev_state = ctx.state.group._get_all_states()[
             ctx.state.group._get_all_states().index(ctx.state) - 1
         ]
@@ -399,7 +410,7 @@ class HandlerVKThings:
 
         # if not polling_state and not tasks.get(user.id):
         if not polling_state:
-            await run_task(bot=bot, user_id=user.id, bg_manager=manager)
+            await run_task(bot=bot, user_id=user.id, bg_manager=dialog_manager)
             return dict(message="Получение сообщений начато")
         return dict(message=new_text)
 
@@ -427,8 +438,8 @@ class HandlerVKThings:
             ),
             *maybe_inputs,
             Row(
-                Cancel(Const("Назад")),
-                Next(Const("Далее")),
+                Cancel(Const("Назад"), on_click=save_user_to_data),
+                Next(Const("Далее"), on_click=save_user_to_data),
             ),
             state=VKBotStates.BEFORE_POLLING,
             getter=on_before_polling,
@@ -438,7 +449,7 @@ class HandlerVKThings:
                 Const("Получаем сообщения..."),
                 Format("{message}", when="message"),
             ),
-            Back(Const("Отмена")),
+            Back(Const("Отмена"), on_click=save_user_to_data),
             *maybe_inputs,
             state=VKBotStates.POLLING,
             getter=on_polling,

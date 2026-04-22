@@ -22,13 +22,13 @@ from ..telegram_bot.classes import MyTelegram
 from utils import my_vk_api as vk_api
 from vk_api.longpoll import VkEventType, Event
 from utils.interface.user_settings import UserSettingsManager
+from ..utils import send_to_tg
 
 from utils.my_logging import getLogger
 import asyncio
 import traceback
 from html import escape
 
-from io import BytesIO
 
 
 logger = getLogger(__name__)
@@ -51,33 +51,6 @@ cache: dict[str, dict[tuple, dict]] = {
 def log(text: str) -> None:
     # """like logger.info, but doesn't log via logger :clueless:"""
     logger.debug(f"{text}")
-
-
-async def send_to_tg(
-    tgClient: MyTelegram, text: str, chat_id: int | None = None, block_size=4000
-):
-    logger.debug(f"{text}")
-    chat_id = chat_id or tgClient.chat_id
-
-    if len(text) > block_size:
-        current_file = BytesIO(text.encode("utf-8"))
-        current_file.name = "big_message.txt"
-
-        await tgClient.tg.send_document(
-            chat_id=chat_id,
-            document=current_file,
-            caption=f"Часть содержимого файла: <blockquote expandable><code>{text[:256]}</code>...</blockquote>",
-        )
-    blocks = [
-        text[block_size * i : block_size * (i + 1)]
-        for i in range(0, (len(text) // block_size) + 1)
-    ]
-
-    for block in blocks:
-        await tgClient.tg.send_message(
-            chat_id=chat_id,
-            text=f"<blockquote expandable><code>{escape(block)}</code></blockquote>",
-        )
 
 
 def profiles_list_to_dict(src: list[dict]) -> dict[int, dict]:
@@ -222,7 +195,9 @@ async def get_old_messages(
         for event in history:
             # logger.debug(f"getLongPollHistory - {event=}")
             if event[0] in {4, 5}:
-                msg_ = (await api.messages.getById(message_ids=event[1]))["items"]
+                msg_ = (await api.messages.getById(message_ids=event[1]))[
+                    "items"
+                ]
                 if not msg_:
                     continue
                 msg = msg_[0]
@@ -295,7 +270,9 @@ async def handle(
 
         logger.error(error_str)
         logger.debug(error_str)
-        await send_to_tg(tg_client, error_str + "\n" + escape(f"Событие: {event!r}"))
+        await send_to_tg(
+            tg_client, error_str + "\n" + escape(f"Событие: {event!r}")
+        )
         # logger.error(error_str)
 
     try:
@@ -323,9 +300,11 @@ async def main(user_id: int):
     try:
         vk_client, vk_longpoll = await get_client_and_longpoll(user_id)
     except ValueError as ex:
-        await tg_client.send_text(f"Не удалось начать получение сообщений из-за ошибки: {html.escape(str(ex))}")
+        await tg_client.send_text(
+            f"Не удалось начать получение сообщений из-за ошибки: {html.escape(str(ex))}"
+        )
         raise
-    
+
     api = vk_client.get_api()
 
     ts, pts = await load_longpoll_info(
@@ -337,7 +316,9 @@ async def main(user_id: int):
 
     await vk_longpoll.update_longpoll_server(update_pts=True)
     assert vk_longpoll.ts is not None, f"vk_longpoll.ts is None for {user_id=}"
-    assert vk_longpoll.pts is not None, f"vk_longpoll.pts is None for {user_id=}"
+    assert vk_longpoll.pts is not None, (
+        f"vk_longpoll.pts is None for {user_id=}"
+    )
     server_ts, server_pts = vk_longpoll.ts, vk_longpoll.pts
     logger.info("On server", ts=server_ts, pts=server_pts, user_id=user_id)
 

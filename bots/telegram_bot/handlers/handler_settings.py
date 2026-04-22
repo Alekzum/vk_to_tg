@@ -1,9 +1,10 @@
-import re
 from typing import Any, cast
+import re
+import operator
+from inspect import iscoroutinefunction
 
-from aiogram import Router, types
+from aiogram import Router, types, Bot
 
-# from aiogram.types import CallbackQuery
 from aiogram_dialog import Dialog, Window, DialogManager
 from aiogram_dialog.widgets.text import Const, Format
 from aiogram_dialog.widgets.kbd import (
@@ -15,10 +16,11 @@ from aiogram_dialog.widgets.kbd import (
     Multiselect,
     ScrollingGroup,
     ManagedMultiselect,
+    Url,
 )
 from aiogram_dialog.widgets.input import TextInput, ManagedTextInput
 
-from aiogram_dialog.api.entities import ChatEvent, MarkupVariant
+from aiogram_dialog.api.entities import MarkupVariant
 from bots.telegram_bot.utils.my_vk_classes import VKApi, get_vk_api
 from utils.config import Config
 from utils.my_vk_api import AsyncVkApi
@@ -26,24 +28,20 @@ from utils.interface.user_settings import UserSettingsManager
 from ..utils.fsm_states import TGSettingStates
 from .handler_vk_send import (
     CHATS_PAGE_LEN,
-    chats_getter,
     on_page_changed,
 )
 
-import operator
-from utils.my_logging import getLogger
-
-
-from inspect import iscoroutinefunction
 import vk_api
+from utils.my_logging import getLogger
 from ...vk_bot.classes.get_conversations import GetConversations
+from . import load_user_from_data, save_user_to_data
 
 
 # region blacklist
 class BlacklistThings:
     @staticmethod
-    async def chats_getter(manager: DialogManager, **data):
-        user: types.User = manager.middleware_data["user"]
+    async def chats_getter(dialog_manager: DialogManager, **data):
+        user = await load_user_from_data(dialog_manager=dialog_manager)
 
         logger.debug("get user's blacklist", user_id=user.id)
         cfg = await Config(user.id).load_values()
@@ -52,8 +50,8 @@ class BlacklistThings:
         return dict(chats_blacklist=blacklist)
 
     @staticmethod
-    async def on_selected_blacklist(manager: DialogManager, **data):
-        user: types.User = manager.middleware_data["user"]
+    async def on_selected_blacklist(dialog_manager: DialogManager, **data):
+        user = await load_user_from_data(dialog_manager=dialog_manager)
 
         logger.debug("get user's selected blacklist", user_id=user.id)
         cfg = await Config.load_user_values(user.id)
@@ -66,17 +64,20 @@ class BlacklistThings:
 
     @staticmethod
     async def save_blacklist(
-        event: ChatEvent,
+        event: types.CallbackQuery,
         widget: Button,
-        manager: DialogManager,
+        dialog_manager: DialogManager,
         # selected_id: int,
     ):
-        user: types.User = manager.middleware_data["user"]
+        await save_user_to_data(
+            callback_query=event, widget=widget, dialog_manager=dialog_manager
+        )
+        user = await load_user_from_data(dialog_manager=dialog_manager)
 
         user_id = user.id
         logger.debug("saving blacklist for user", user_id=user_id)
 
-        peer_ids = manager.dialog_data.get("vk_blacklist_peer_ids", [])
+        peer_ids = dialog_manager.dialog_data.get("vk_blacklist_peer_ids", [])
 
         await UserSettingsManager(user_id).blacklist.set(peer_ids)
 
@@ -84,15 +85,16 @@ class BlacklistThings:
     async def on_check_blacklist_click(
         event: types.CallbackQuery,
         select: ManagedMultiselect[int],
-        manager: DialogManager,
+        dialog_manager: DialogManager,
         data: int,
     ) -> None:
         user: types.User = event.from_user
+        dialog_manager.dialog_data["user"] = user
 
         user_id = user.id
         logger.debug("selected ids for user", user_id=user_id)
 
-        chats_data: list[tuple[int, str, int]] = manager.dialog_data[
+        chats_data: list[tuple[int, str, int]] = dialog_manager.dialog_data[
             "vk_chat_list_data"
         ]
         chats_data = list(chats_data)
@@ -109,7 +111,7 @@ class BlacklistThings:
             peer_ids=peer_ids,
             user_id=user_id,
         )
-        manager.dialog_data["vk_blacklist_peer_ids"] = peer_ids
+        dialog_manager.dialog_data["vk_blacklist_peer_ids"] = peer_ids
 
     @staticmethod
     async def parse_chats(
@@ -144,15 +146,18 @@ class BlacklistThings:
 
     @staticmethod
     async def check_blacklist_access(
-        cb: types.CallbackQuery, button: Button, manager: DialogManager
+        cb: types.CallbackQuery, button: Button, dialog_manager: DialogManager
     ) -> None:
         """{"chats": (chat_index, chat_name, chat_peer_id)}"""
         user: types.User = cb.from_user
+        dialog_manager.dialog_data["user"] = user
 
-        offset = manager.dialog_data.get("vk_chat_list_offset", 0)
-        raw_chats_: dict = manager.dialog_data.get("vk_chat_conversations", {})
+        offset = dialog_manager.dialog_data.get("vk_chat_list_offset", 0)
+        raw_chats_: dict = dialog_manager.dialog_data.get(
+            "vk_chat_conversations", {}
+        )
 
-        manager.dialog_data["vk_chat_conversations"] = raw_chats_
+        dialog_manager.dialog_data["vk_chat_conversations"] = raw_chats_
         raw_chats = raw_chats_.get(offset, None)
 
         user_id = user.id
@@ -171,26 +176,63 @@ class BlacklistThings:
                     exc_info=True,
                 )
 
-                answer = getattr(manager.event, "answer")
+                answer = getattr(dialog_manager.event, "answer")
                 if iscoroutinefunction(answer):
                     await answer(f"Failed! {ex}")
-                await manager.answer_callback()
+                await dialog_manager.answer_callback()
 
                 return None
             raw_chats = GetConversations(response=response)
-            manager.dialog_data["vk_chat_conversations"][offset] = raw_chats
+            dialog_manager.dialog_data["vk_chat_conversations"][offset] = (
+                raw_chats
+            )
 
-        manager.dialog_data["vk_chat_list_offset"] = offset
+        dialog_manager.dialog_data["vk_chat_list_offset"] = offset
 
         chats_list = await BlacklistThings.parse_chats(api, raw_chats, offset)
 
-        manager.dialog_data["vk_chat_list_data"] = chats_list
+        dialog_manager.dialog_data["vk_chat_list_data"] = chats_list
         logger.debug(
             "return chats", user_id=user_id, chats_list_len=len(chats_list)
         )
-        await manager.start(
+        await dialog_manager.start(
             TGSettingStates.Blacklist.SELECT, data={"chats": chats_list}
         )
+
+    dialog = Dialog(
+        Window(
+            Const("Выбирайте чаты, которые хотите добавить в чёрный список"),
+            ScrollingGroup(
+                Multiselect(
+                    checked_text=Format("• {item[1]}"),
+                    unchecked_text=Format("{item[1]}"),
+                    id="vk_blacklist_chats_item",
+                    item_id_getter=operator.itemgetter(0),
+                    items="chats",
+                    type_factory=int,
+                    on_click=on_check_blacklist_click,
+                    # on_click=check_blacklist
+                ),
+                id="vk_blacklist_chats",
+                width=1,
+                height=CHATS_PAGE_LEN,
+                on_page_changed=on_page_changed,
+            ),
+            Next(Const("Сохранить"), on_click=save_user_to_data),
+            Cancel(Const("Отмена"), on_click=save_user_to_data),
+            getter=chats_getter,
+            state=TGSettingStates.Blacklist.SELECT,
+        ),
+        Window(
+            Format(
+                "Ваш выбор чатов: {chats_blacklist}. Хотите сохранить чёрный список?"
+            ),
+            Cancel(Const("Да"), on_click=save_blacklist),
+            Back(Const("Нет"), on_click=save_user_to_data),
+            state=TGSettingStates.Blacklist.CONFIRM,
+            getter=on_selected_blacklist,
+        ),
+    )
 
 
 # region api key
@@ -201,7 +243,7 @@ class AccessTokenThings:
     @staticmethod
     def str_access_token(raw_value: Any) -> Any:
         value = str(raw_value)
-        if AccessTokenThings.re_access_token.match(value) is None:
+        if AccessTokenThings.re_access_token.fullmatch(value) is None:
             raise ValueError(
                 "Value didn't matched access token's regular expression",
                 AccessTokenThings.re_access_token,
@@ -210,60 +252,67 @@ class AccessTokenThings:
         return value
 
     @staticmethod
-    async def on_write_token(manager: DialogManager, **data):
+    async def on_write_token(dialog_manager: DialogManager, **data):
         logger.debug("Getting user's ID")
-        event = manager.event
+        event = dialog_manager.event
         unknown_data = "Неизвестно"
-        if isinstance(event, types.ErrorEvent):
-            logger.warning("Got error event", event_caused=manager.event)
-            return {AccessTokenThings.VK_KEY_NAME: unknown_data}
-        elif event.from_user is None:
-            logger.warning(
-                "Got message sent to channel", event_caused=manager.event
-            )
-            return {AccessTokenThings.VK_KEY_NAME: unknown_data}
 
-        user_id = event.from_user.id
+        bot: Bot = dialog_manager.middleware_data["bot"]
+        dict2return = {
+            AccessTokenThings.VK_KEY_NAME: unknown_data,
+            "current_bot_name": (await bot.get_me()).username,
+        }
+
+        if isinstance(event, types.ErrorEvent):
+            logger.warning("Got error event", event_caused=dialog_manager.event)
+            return dict2return
+
+        user = await load_user_from_data(dialog_manager=dialog_manager)
+        user_id = user.id
         logger.debug("Getting token", user_id=user_id)
 
         data = await UserSettingsManager(user_id).token.get()
         if data is None:
             logger.warning(
                 "Got unknown token",
-                event_caused=manager.event,
+                event_caused=dialog_manager.event,
                 user_id=user_id,
             )
             data = unknown_data
-        manager.dialog_data[AccessTokenThings.VK_KEY_NAME] = data
-        manager.middleware_data["user_id"] = user_id
-        return {AccessTokenThings.VK_KEY_NAME: data}
+        dialog_manager.dialog_data[AccessTokenThings.VK_KEY_NAME] = data
+        dict2return[AccessTokenThings.VK_KEY_NAME] = data
+        return dict2return
 
     @staticmethod
     async def remove_access_token(
         event: types.CallbackQuery,
         widget: Button,
-        manager: DialogManager,
+        dialog_manager: DialogManager,
         # selected_id: int,
     ):
-        user: types.User = event.from_user
-        manager.middleware_data["user"] = user
+        user = await save_user_to_data(
+            callback_query=event, widget=widget, dialog_manager=dialog_manager
+        )
 
         token = await UserSettingsManager(user.id).token.get()
-        manager.dialog_data.setdefault(AccessTokenThings.VK_KEY_NAME, token)
+        dialog_manager.dialog_data.setdefault(
+            AccessTokenThings.VK_KEY_NAME, token
+        )
 
     @staticmethod
     async def save_access_token(
         event: types.CallbackQuery,
         widget: Button,
-        manager: DialogManager,
+        dialog_manager: DialogManager,
         # selected_id: int,
     ):
-        user: types.User = event.from_user
-        manager.middleware_data["user"] = user
+        user = await save_user_to_data(
+            callback_query=event, widget=widget, dialog_manager=dialog_manager
+        )
 
         logger.debug("saving blacklist for user", user_id=user.id)
 
-        new_access_token = manager.dialog_data.get(
+        new_access_token = dialog_manager.dialog_data.get(
             AccessTokenThings.VK_KEY_NAME, None
         )
         if new_access_token is None:
@@ -275,7 +324,7 @@ class AccessTokenThings:
     async def correct_access_token(
         message: types.Message,
         widget: ManagedTextInput[str],
-        manager: DialogManager,
+        dialog_manager: DialogManager,
         data: str,
     ):
         await message.delete()
@@ -303,17 +352,17 @@ class AccessTokenThings:
         await log_msg.reply(
             f"API-токен валиден, выполнен вход от имени {full_name}"
         )
-        manager.dialog_data[AccessTokenThings.VK_KEY_NAME] = data
-        await manager.next()
+        dialog_manager.dialog_data[AccessTokenThings.VK_KEY_NAME] = data
+        await dialog_manager.next()
 
     @staticmethod
     async def wrong_access_token(
         message: types.Message,
         widget: ManagedTextInput[str],
-        manager: DialogManager,
+        dialog_manager: DialogManager,
         error: ValueError,
     ):
-        user: types.User = manager.middleware_data["user"]
+        user = await load_user_from_data(dialog_manager=dialog_manager)
 
         logger.debug(
             "got wrong token",
@@ -325,23 +374,69 @@ class AccessTokenThings:
             "Введённое вами значение не похоже на access_token (vk1.a...)"
         )
 
-    @staticmethod
-    async def render_markup(
-        data: dict,
-        manager: DialogManager,
-        keyboard: list[list[types.InlineKeyboardButton | types.KeyboardButton]]
-        | list[list[types.KeyboardButton]],
-    ) -> MarkupVariant:
-        user: types.User = manager.middleware_data["user"]
-        kbd = cast(list[list[types.InlineKeyboardButton]], keyboard)
+    class MyRender:
+        @staticmethod
+        async def render_markup(
+            data: dict,
+            manager: DialogManager,
+            keyboard: list[
+                list[types.InlineKeyboardButton | types.KeyboardButton]
+            ]
+            | list[list[types.KeyboardButton]],
+        ) -> MarkupVariant:
+            user: types.User = manager.dialog_data["user"]
+            kbd = cast(list[list[types.InlineKeyboardButton]], keyboard)
 
-        token = await UserSettingsManager(user.id).token.get() or "Неизвестно"
-        button = types.InlineKeyboardButton(
-            text="Cкопировать токен",
-            copy_text=types.CopyTextButton(text=token),
-        )
-        kbd.append([button])
-        return types.InlineKeyboardMarkup(inline_keyboard=kbd)
+            token = (
+                await UserSettingsManager(user.id).token.get() or "Неизвестно"
+            )
+            button = types.InlineKeyboardButton(
+                text="Cкопировать токен",
+                copy_text=types.CopyTextButton(text=token),
+            )
+            kbd.append([button])
+            return types.InlineKeyboardMarkup(inline_keyboard=kbd)
+
+    dialog = Dialog(
+        Window(
+            Const(
+                "Введите новый токен. \nВы также можете скопировать текущий - "
+                'будет выполнен "вход", будто бы через Kate Mobile\n'
+                "Скопируйте часть адресной строки от <b>access_token=</b> до <b>&expires_in</b>"
+            ),
+            Url(
+                id="vk_apikey_url",
+                text=Const("Получить новый токен"),
+                url=Format(
+                    "https://oauth.vk.com/authorize"
+                    "?client_id=2685278"  # as Kate Mobile
+                    "&scope=4294967296"  # with all things
+                    "&display=page"  # render that login as page
+                    "&response_type=token"  # we need just token
+                    "&revoke=0"  # i think don't revoke prev tokens for that app?
+                    "&redirect_uri=https%3A%2F%2Foauth.vk.com%2Fblank.html"
+                ),
+            ),
+            TextInput(
+                "vk_apikey_input",
+                type_factory=str_access_token,
+                # filter=F.text.regexp(re_access_token),
+                on_success=correct_access_token,
+                on_error=wrong_access_token,
+            ),
+            Cancel(Const("Отмена")),
+            getter=on_write_token,
+            state=TGSettingStates.ApiKey.SELECT,
+            markup_factory=MyRender,
+        ),
+        Window(
+            Format("Хотите сохранить токен?"),
+            Cancel(Const("Да"), on_click=save_access_token),
+            Back(Const("Нет"), on_click=remove_access_token),
+            state=TGSettingStates.ApiKey.CONFIRM,
+            markup_factory=MyRender,
+        ),
+    )
 
 
 rt = Router(name=__name__)
@@ -361,73 +456,17 @@ common_dialog = Dialog(
             Const("Изменить/Получить сохранённый API-токен"),
             id="vk_apikey_start",
             state=TGSettingStates.ApiKey.SELECT,
+            on_click=save_user_to_data,
         ),
-        Cancel(Const("Назад")),
+        Cancel(Const("Назад"), on_click=save_user_to_data),
         state=TGSettingStates.MENU,
         getter=BlacklistThings.chats_getter,
     )
 )
 
-access_token_dialog = Dialog(
-    Window(
-        Const(
-            "Скопируйте текущий токен или введите новый (можно получить с помощью https://vkhost.github.io/)"
-        ),
-        TextInput(
-            "vk_apikey_input",
-            type_factory=AccessTokenThings.str_access_token,
-            # filter=F.text.regexp(AccessTokenThings.re_access_token),
-            on_success=AccessTokenThings.correct_access_token,
-            on_error=AccessTokenThings.wrong_access_token,
-        ),
-        Cancel(Const("Отмена")),
-        getter=AccessTokenThings.on_write_token,
-        state=TGSettingStates.ApiKey.SELECT,
-        markup_factory=AccessTokenThings,
-    ),
-    Window(
-        Format("Хотите сохранить токен?"),
-        Cancel(Const("Да"), on_click=AccessTokenThings.save_access_token),
-        Back(Const("Нет"), on_click=AccessTokenThings.remove_access_token),
-        state=TGSettingStates.ApiKey.CONFIRM,
-        markup_factory=AccessTokenThings,
-    ),
+
+rt.include_routers(
+    common_dialog,
+    BlacklistThings.dialog,
+    AccessTokenThings.dialog,
 )
-
-blacklist_dialog = Dialog(
-    Window(
-        Const("Выбирайте чаты, которые хотите добавить в чёрный список"),
-        ScrollingGroup(
-            Multiselect(
-                checked_text=Format("• {item[1]}"),
-                unchecked_text=Format("{item[1]}"),
-                id="vk_blacklist_chats_item",
-                item_id_getter=operator.itemgetter(0),
-                items="chats",
-                type_factory=int,
-                on_click=BlacklistThings.on_check_blacklist_click,
-                # on_click=check_blacklist
-            ),
-            id="vk_blacklist_chats",
-            width=1,
-            height=CHATS_PAGE_LEN,
-            on_page_changed=on_page_changed,
-        ),
-        Next(Const("Сохранить")),
-        Cancel(Const("Отмена")),
-        getter=chats_getter,
-        state=TGSettingStates.Blacklist.SELECT,
-    ),
-    Window(
-        Format(
-            "Ваш выбор чатов: {chats_blacklist}. Хотите сохранить чёрный список?"
-        ),
-        Cancel(Const("Да"), on_click=BlacklistThings.save_blacklist),
-        Back(Const("Нет")),
-        state=TGSettingStates.Blacklist.CONFIRM,
-        getter=BlacklistThings.on_selected_blacklist,
-    ),
-)
-
-
-rt.include_routers(common_dialog, blacklist_dialog, access_token_dialog)

@@ -35,18 +35,6 @@ def log(text: str) -> None:
     logger.debug(f"{text}")
 
 
-async def send_to_tg(tgClient: MyTelegram, text: str):
-    BLOCK_SIZE = 4000
-    blocks = [
-        text[BLOCK_SIZE * i : BLOCK_SIZE * (i + 1)]
-        for i in range(0, len(text) // BLOCK_SIZE)
-    ]
-
-    logger.debug(f"{blocks=}")
-    for block in blocks:
-        await tgClient.send_text(f"<blockquote expandable>{block}</blockquote>")
-
-
 async def get_old_messages(
     vk_bot: vkbottle.User,
     tg_client: MyTelegram,
