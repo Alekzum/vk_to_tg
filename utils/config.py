@@ -155,11 +155,15 @@ class Config:
     # def get_variable(self, variable_name: Literal["NEED_UPDATE"]) -> bool: ...
     def get_variable(self: "Config", variable_name: ENTIRES4FUNCS):
         if not isinstance(variable_name, str) and isinstance(self, Config):
-            raise TypeError(f"Variable name must be str, not {type(variable_name)}!")
+            raise TypeError(
+                f"Variable name must be str, not {type(variable_name)}!"
+            )
 
         match variable_name:
             case "BOT_TOKEN":
-                return os.environ.get("BOT_TOKEN") or self.update_variable("BOT_TOKEN")
+                return os.environ.get("BOT_TOKEN") or self.update_variable(
+                    "BOT_TOKEN"
+                )
 
             case _:
                 raise KeyError('Need one of these values: "BOT_TOKEN"')

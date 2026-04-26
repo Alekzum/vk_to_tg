@@ -5,10 +5,11 @@ from aiogram_dialog import Dialog, Window, DialogManager, StartMode, ShowMode
 from aiogram_dialog.widgets.text import Const
 from aiogram_dialog.widgets.kbd import Next, Back, Row, Cancel
 from aiogram_dialog.widgets.input import MessageInput
-
 from aiogram_dialog.api.exceptions import NoContextError
-from ..utils.fsm_states import VKBotStates, TGEchoStates
+
 from utils.my_logging import getLogger
+
+from ..utils.fsm_states import VKBotStates, TGEchoStates
 
 
 logger = getLogger(__name__)
@@ -30,17 +31,17 @@ async def echo_action(msg: Message, _, dialog_manager: DialogManager):
 
 common_dialog = Dialog(
     Window(
-        Const("Just type something to me and I send same message"),
+        Const("Просто напиши что-нибудь и я отправлю тоже самое"),
         Row(
-            Cancel(Const("No")),
-            Next(Const("ok")),
+            Cancel(Const("Не надо")),
+            Next(Const("ладно")),
         ),
         state=TGEchoStates.MENU,
     ),
     Window(
-        Const("Now write. I will wait..."),
+        Const("Теперь пиши. Я жду"),
         MessageInput(echo_action),
-        Back(Const("I changed my mind")),
+        Back(Const("Отмена")),
         state=TGEchoStates.ECHO,
     ),
 )

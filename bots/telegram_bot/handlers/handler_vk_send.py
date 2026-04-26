@@ -1,6 +1,10 @@
 from inspect import iscoroutinefunction
+from typing import Any
+import operator
+import asyncio
+from io import BytesIO
 
-from aiogram import Router, F, types
+from aiogram import Router, F
 from aiogram.types import CallbackQuery
 from aiogram_dialog import Dialog, Window, DialogManager
 from aiogram_dialog.widgets.text import Const, Format, Multi
@@ -16,25 +20,17 @@ from aiogram_dialog.api.entities import ChatEvent
 from aiogram_dialog.widgets.common import ManagedScroll
 import vk_api
 
-# from ...vk_bot.my_async_functions import (
-#     # get_dialog_name,
-#     # Message as VkMessage,
-#     # get_text_message,
-# )
-from ...vk_bot.my_async_functions import get_dialog_name, parse_message
-
-# , NewAPIMethods
-from ...vk_bot.classes import Message as VkMessage
-from ...vk_bot.classes.get_conversations import GetConversations
-
-from ..utils.my_vk import get_vk_api, VkApiMethod, upload_photo
-from ..utils.fsm_states import VKBotStates
-from .handler_vk import CHATS_PAGE_LEN, HandlerVKThings
-from typing import Any
-import operator
+from utils.vk_classes import Message as VkMessage
+from utils.vk_classes.get_conversations import GetConversations
 from utils.my_logging import getLogger
-import asyncio
-from io import BytesIO
+from utils.my_vk_api import VKApi, get_vk_api
+
+from .handler_vk import CHATS_PAGE_LEN, HandlerVKThings
+from ..utils import load_user_from_data
+from ..utils.my_vk import upload_photo
+from ..utils.fsm_states import VKBotStates
+from ...vk_bot.my_async_functions import get_cached_dialog_name, parse_message
+
 
 logger = getLogger(__name__)
 rt = Router(name=__name__)
@@ -48,15 +44,17 @@ async def get_start_data(event: ChatEvent, dialog_manager: DialogManager):
     dialog_manager.dialog_data.update(start_data)
 
 
-async def on_send_message(dialog_manager: DialogManager, **kwargs) -> dict[str, str]:
-    user: types.User = dialog_manager.dialog_data["user"]
+async def on_send_message(
+    dialog_manager: DialogManager, **kwargs
+) -> dict[str, str]:
+    user = await load_user_from_data(dialog_manager)
 
     api = await get_vk_api(user.id)
     # print("dialog_data", dialog_manager_dialog_data=dialog_manager.dialog_data)
     photo = dialog_manager.dialog_data.get("msg_photo", None)
     text = dialog_manager.dialog_data["msg_text"]
     chat_name = dialog_manager.dialog_data["msg_name"]
-    result = dict(msg_text=text, msg_chat=chat_name)
+    result = {"msg_text": text, "msg_chat": chat_name}
 
     if photo:
         result["msg_photo"] = photo
@@ -65,10 +63,8 @@ async def on_send_message(dialog_manager: DialogManager, **kwargs) -> dict[str, 
     if not reply_message:
         return result
 
-    rtm = VkMessage.model_validate(
-        (await api.messages.getById(message_ids=reply_message))["items"][0]
-    )
-    message_text = (await parse_message(rtm, api, 0))[0]
+    rtm = VkMessage.model_validate((await api.get_message(reply_message)))
+    message_text = await parse_message(rtm, api, 0)
     result["msg_message"] = message_text
     return result
 
@@ -106,32 +102,30 @@ async def send_confirm(
     tg_user_id = callback.from_user.id
     api = await get_vk_api(tg_user_id)
 
-    send_kwargs: dict[str, str | int] = dict()
+    send_kwargs: dict[str, str | int] = {}
     if action == "reply":
         if msg_vk_id is None:
             return await callback.answer("Я не знаю такое сообщение.")
-        raw_msg = (await api.messages.getById(message_ids=msg_vk_id))["items"][
-            0
-        ]
-        vk_msg = VkMessage(**raw_msg)
+
+        vk_msg = VkMessage.model_validate((await api.get_message(msg_vk_id)))
 
         send_kwargs.update(
-            dict(
-                peer_id=vk_msg.peer_id,
-                random_id=vk_msg.random_id or 0,
-                reply_to=vk_msg.id,
+            {
+                "peer_id": vk_msg.peer_id,
+                "random_id": vk_msg.random_id or 0,
+                "reply_to": vk_msg.id,
                 # message=msg_text,
-            )
+            }
         )
 
     else:
         if chat_vk_id is None:
             return await callback.answer("Я не знаю такой чат.")
         send_kwargs.update(
-            dict(
-                peer_id=chat_vk_id,
-                random_id=0,
-            )
+            {
+                "peer_id": chat_vk_id,
+                "random_id": 0,
+            }
         )
 
     match content_type:
@@ -156,16 +150,16 @@ async def send_confirm(
                 attachments.append(photo_id)
 
             send_kwargs.update(
-                dict(attachment=",".join(attachments), message=text)
+                {"attachment": ",".join(attachments), "message": text}
             )
 
         case _:
             raise NotImplementedError
 
-    out_msg = await api.messages.send(**send_kwargs)
+    out_msg = await api.api.get_api().messages.send(**send_kwargs)
 
     clear_reply_data(dialog_manager)
-    return dict(message=f"Отправлено сообщение: {out_msg}")
+    return {"message":f"Отправлено сообщение: {out_msg}"}
 
 
 # Decline answer
@@ -207,7 +201,7 @@ async def on_chat_selected(
 
 
 async def async_parse_chats(
-    api: VkApiMethod,
+    api: VKApi,
     raw_chats: GetConversations,
     offset: int,
     count: int = CHATS_PAGE_LEN,
@@ -221,7 +215,9 @@ async def async_parse_chats(
             peer_id = chat.conversation.peer.id
             peer_type = chat.conversation.peer.type
             task = group.create_task(
-                get_dialog_name(peer_id=peer_id, api=api, dialog_type=peer_type)
+                get_cached_dialog_name(
+                    peer_id=peer_id, api=api, dialog_type=peer_type
+                )
             )
             task.add_done_callback(
                 (
@@ -254,7 +250,8 @@ async def parse_chats(
     # we get only CHATS_PAGE_LEN chat with offset current_page*CHATS_PAGE_LEN
     raw_peers = [chat.conversation.peer.id for chat in raw_chats.response.items]
     peers_to_find: list[tuple[str, int]] = [
-        (await get_dialog_name(api, peer_id), peer_id) for peer_id in raw_peers
+        (await get_cached_dialog_name(api, peer_id), peer_id)
+        for peer_id in raw_peers
     ]
     peers: list[tuple[str, int]] = (
         []
@@ -276,10 +273,12 @@ async def chats_getter(
     dialog_manager: DialogManager, **data
 ) -> dict[str, list[tuple[int, str, int]]]:
     """{"chats": (chat_index, chat_name, chat_peer_id)}"""
-    user: types.User = dialog_manager.dialog_data["user"]
+    user = await load_user_from_data(dialog_manager)
 
     offset = dialog_manager.dialog_data.get("vk_chat_list_offset", 0)
-    raw_chats_: dict = dialog_manager.dialog_data.get("vk_chat_conversations", {})
+    raw_chats_: dict = dialog_manager.dialog_data.get(
+        "vk_chat_conversations", {}
+    )
 
     dialog_manager.dialog_data["vk_chat_conversations"] = raw_chats_
     raw_chats = raw_chats_.get(offset, None)
@@ -290,7 +289,7 @@ async def chats_getter(
     if not raw_chats:
         logger.debug("get chats", user_id=user_id)
         try:
-            response = await api.messages.getConversations(
+            response = await api.api.get_api().messages.getConversations(
                 offset=offset, count=CHATS_PAGE_LEN
             )
         except vk_api.ApiError as ex:
@@ -349,19 +348,18 @@ send_message_dialog = Dialog(
             Format(
                 "Отправить сообщение с вашим изображением? "
                 "Ваши фото: {msg_photo}\n"
-                "Ваше описание к фото:<blockquote expandable>{msg_text}</blockquote>\n\n"
-                "Чат, в котором вы хотите отправить ответ: {msg_chat}",
+                "Ваше описание к фото:<blockquote expandable>{msg_text}</blockquote>\n\n",
                 when=F["msg_photo"],
             ),
             Format(
                 "Отправить сообщение с вашим текстом? "
-                "Ваш текст:<blockquote expandable>{msg_text}</blockquote>\n\n"
-                "Чат, в котором вы хотите отправить ответ: {msg_chat}",
+                "Ваш текст:<blockquote expandable>{msg_text}</blockquote>\n\n",
                 when=~F["msg_photo"],
             ),
+            Format("Чат, в котором вы хотите отправить ответ: {msg_chat}"),
             Format("С ответом на сообщение: {msg_message}", when="msg_message"),
         ),
-        *HandlerVKThings.maybe_inputs,
+        HandlerVKThings.maybe_input,
         Cancel(
             id="vk_send_cancel",
             text=Const("Нет"),

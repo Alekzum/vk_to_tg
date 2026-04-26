@@ -62,7 +62,7 @@ def handle_exception(ex: Exception):
 
     trace = ex.__traceback__
     indent = 4
-    kwargs: dict[str, Any] = dict(default=str, ensure_ascii=False, indent=indent)
+    kwargs: dict[str, Any] = {"default":str, "ensure_ascii":False, "indent":indent}
     for tb, line in traceback.walk_tb(trace):
         if (
             any(i in tb.f_code.co_filename for i in IGNORE_FILES)

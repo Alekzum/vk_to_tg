@@ -1,52 +1,58 @@
-from utils.config import OWNER_ID
+import json
+import html
+from typing import Any
+
 from aiogram import Router, F
 from aiogram.types import Message
 from aiogram.filters import Command, CommandObject
 from aiogram.utils import formatting
 from aiogram_dialog import DialogManager
 from aiogram_dialog.api.exceptions import NoContextError
-from typing import Any
+from utils.config import OWNER_ID
 from utils.my_logging import getLogger
-
-# from utils.text2image import text_to_image
-import json
-import html
 
 
 logger = getLogger(__name__)
 rt = Router(name=__name__)
 
-COMMANDS_DESCRIPTION: dict[str, str] = dict(
-    dev="Получить этот лист с командами",
-    reload="Перезапустить текущее окно",
-    cancel="Отменить текущий диалог",
-    get_key="Получить объект из какого-либо словаря менеджера диалога",
-    del_key="Удалить объект из какого-либо словаря менеджера диалога",
-    global_data="Получить доступные глобальные переменные в функции",
-    local_data="Получить доступные переменные в функции",
-    dialog_data="Получить доступные переменные в диалоге",
-    middleware_data="Получить доступные переменные в функции",
-    current_data="Получить доступные переменные в функции и диалоге",
-    current_state="Получить текущее состояние бота",
-    eval="Выполнить команду",
-)
+COMMANDS_DESCRIPTION: dict[str, str] = {
+    "dev": "Получить этот лист с командами",
+    "reload": "Перезапустить текущее окно",
+    "cancel": "Отменить текущий диалог",
+    "get_key": "Получить объект из какого-либо словаря менеджера диалога",
+    "del_key": "Удалить объект из какого-либо словаря менеджера диалога",
+    "global_data": "Получить доступные глобальные переменные в функции",
+    "local_data": "Получить доступные переменные в функции",
+    "dialog_data": "Получить доступные переменные в диалоге",
+    "middleware_data": "Получить доступные переменные в функции",
+    "current_data": "Получить доступные переменные в функции и диалоге",
+    "current_state": "Получить текущее состояние бота",
+    "eval": "Выполнить команду",
+}
 
 HELP_TEXT = formatting.as_marked_section(
     'Доступные команды "разработчика"',
-    *[formatting.as_key_value(f"/{k}", v) for (k, v) in COMMANDS_DESCRIPTION.items()],
+    *[
+        formatting.as_key_value(f"/{k}", v)
+        for (k, v) in COMMANDS_DESCRIPTION.items()
+    ],
 ).as_html()
 
 
 def clear_dict(d: dict | Any, _depth=3) -> dict:
     return (
-        {k: clear_dict(v, _depth - 1) for (k, v) in d.copy().items() if k[0] != "_"}
+        {
+            k: clear_dict(v, _depth - 1)
+            for (k, v) in d.copy().items()
+            if k[0] != "_"
+        }
         if isinstance(d, dict) and _depth >= 1
         else d
     )
 
 
 @rt.message(F.from_user.id.in_({OWNER_ID}), Command("dev"))
-async def about_commands(message: Message, dialog_manager: DialogManager):
+async def about_commands(message: Message):
     await message.answer(HELP_TEXT)
 
 
@@ -62,7 +68,7 @@ async def cmd_delete_data(
 ):
     args = command.args
     if not args:
-        return await message.answer("need path to object")
+        return await message.answer("нужен путь до объекта")
     path = args.split(" ")
     first_object = path[0]
     path_ = path[1:-1]
@@ -73,7 +79,9 @@ async def cmd_delete_data(
             obj = obj[parent]
         # await message.answer(f"{obj=}")
     except (KeyError, AttributeError) as ex:
-        return await message.answer(f"cannot find this path because {ex}")
+        return await message.answer(
+            f"невозможно найти этот путь из-за ошибки {ex}"
+        )
 
     match command.command:
         case "del_key":
@@ -98,42 +106,42 @@ async def cmd_data(
     def make_dict(d: dict[Any, Any]) -> dict[Any, type]:
         return {k: type(v) for (k, v) in d.copy().items()}
 
-    required_data: dict[str, dict[Any, Any]] = dict(
-        middleware_data=dict(middleware_data=make_dict(dialog_manager.middleware_data)),
-        dialog_data=dict(dialog_data=make_dict(dialog_manager.dialog_data)),
-        global_data=dict(global_data=make_dict(globals().copy())),
-        local_data=dict(local_data=make_dict(locals().copy())),
-    )
+    required_data: dict[str, dict[Any, Any]] = {
+        "middleware_data": {
+            "middleware_data": make_dict(dialog_manager.middleware_data)
+        },
+        "dialog_data": {"dialog_data": make_dict(dialog_manager.dialog_data)},
+        "global_data": {"global_data": make_dict(globals().copy())},
+        "local_data": {"local_data": make_dict(locals().copy())},
+    }
     required_data["current_data"] = required_data.copy()
     required_data = clear_dict(required_data)
 
     data = required_data[command.command]
     try:
         raw = html.escape(
-            json.dumps(data, indent=4, ensure_ascii=False, sort_keys=True, default=str)
+            json.dumps(
+                data, indent=4, ensure_ascii=False, sort_keys=True, default=str
+            )
         )
-        msgs = [raw[4000 * i : 4000 * (i + 1)] for i in range(0, len(raw) // 2000)]
-        [await message.answer(msg) for msg in msgs if msg.strip()]
-        # path = await text_to_image(
-        #     json.dumps(data, indent=4, ensure_ascii=False, sort_keys=True, default=str)
-        # )
-        # await message.answer("Current data")
-        # await message.answer_document(
-        #     BufferedInputFile(path.read_bytes(), "result.png"), caption="Current data"
-        # )
+        msgs = [
+            raw[4000 * i : 4000 * (i + 1)] for i in range(0, len(raw) // 2000)
+        ]
+        for msg in msgs:
+            if not msg.strip():
+                continue
+            await message.answer(msg)
     except NoContextError:
-        await message.answer("You are not in dialog now")
-    # except Exception as ex:
-    #     await message.answer(f"Didn't fetch data because {ex=}")
+        await message.answer("Ты сейчас не находишься в меню")
 
 
 @rt.message(F.from_user.id.in_({OWNER_ID}), Command("eval"))
-async def cmd_eval(message: Message, dialog_manager: DialogManager):
+async def cmd_eval(message: Message):
     assert message.text
     cmd = " ".join(message.text.split(" ")[1:])
     try:
-        result = eval(cmd, globals=globals(), locals=locals())
-    except Exception as result_:
+        result = eval(cmd, globals=globals(), locals=locals())  # type: ignore[eval-used]
+    except Exception as result_:  # type: ignore[broad-exception-caught]
         result = result_
 
     to_out = html.escape(str(result))
@@ -145,8 +153,10 @@ async def cmd_start(message: Message, dialog_manager: DialogManager):
     try:
         current_state = dialog_manager.current_context().state
         string = current_state.state
-        await message.answer(f"Current state: {string}")
+        await message.answer(f"Текущее состояние: {string}")
     except NoContextError:
-        await message.answer("You are not in dialog now")
-    except Exception as ex:
-        await message.answer(f"Didn't fetch current window because {ex=}")
+        await message.answer("Ты сейчас не находишься в меню")
+    except Exception as ex:  # type: ignore[broad-exception-caught]
+        await message.answer(
+            f"Не удалось получить текущее состояние из-за ошибки {ex=}"
+        )

@@ -4,7 +4,7 @@ from utils.interface.vk_interface import get_tg_id, get_vk_id, add_pair
 # from utils.config import CHATS_BLACKLIST
 from vk_api.longpoll import Event
 
-from .classes import Message
+from utils.vk_classes import Message
 from utils.my_logging import getLogger
 
 from typing import Any

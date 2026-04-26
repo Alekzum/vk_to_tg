@@ -1,5 +1,8 @@
 from typing import NamedTuple
 
+import vkbottle_types
+import vkbottle_types.events
+
 from utils.config import OWNER_ID
 from utils.my_longpoll import (
     get_last_vk_id,
@@ -8,7 +11,7 @@ from utils.my_longpoll import (
 from requests.exceptions import ConnectionError, Timeout
 from httpx import NetworkError, TimeoutException
 
-from ..telegram_bot.classes import MyTelegram
+from ..interface import MyTelegram
 from .utils import _add_handlers
 
 from utils.config import Config
@@ -20,13 +23,6 @@ import vkbottle
 
 logger = getLogger(__name__)
 TIMEOUT_EXCEPTIONS = (Timeout, ConnectionError, NetworkError, TimeoutException)
-
-
-cache: dict[str, dict[tuple, dict]] = {
-    "profiles_list_to_dict": {},
-    "groups_list_to_dict": {},
-    "conversations_list_to_dict": {},
-}
 
 
 def log(text: str) -> None:
@@ -74,6 +70,8 @@ async def get_old_messages(
             )
         }
         for event in longpoll_history.history:
+            user_event_type = vkbottle_types.events.UserEventType(event[0])
+            user_event = vkbottle_types.events.UserTypes.ChatInfoEdit
             # fake_event = event
             # if event[0] in {4, 5}:  # new or edited message
             #     msg = msgs.get(int(event[1]))
@@ -101,14 +99,6 @@ async def get_old_messages(
         config.set_ts(ts)
         config.set_pts(pts)
         await config.save_variables()
-
-        kwargs = dict(
-            ts=config.ts,
-            pts=config.pts,
-            lp_version=3,
-            credentials=True,
-            max_msg_id=max_msg_id,
-        )
 
     if index:
         logger.debug(f"{user_id=}, Processed {index} updates")

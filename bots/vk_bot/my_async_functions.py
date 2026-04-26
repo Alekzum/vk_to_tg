@@ -1,7 +1,9 @@
+import html
+
+from utils.my_vk_api import VKApi
 from utils.config import CHATS_BLACKLIST
-from utils.my_vk_api import VkApiMethod
-from .classes import Message, Attachment, ForwardMessage, ReplyMessage
-from .classes.messages import MessageAction, MessageActionType
+from utils.vk_classes import Message, Attachment, ForwardMessage, ReplyMessage
+from utils.vk_classes.messages import MessageAction, MessageActionType
 from .utils import get_message_url
 from vk_api.longpoll import Event
 from vk_api.exceptions import ApiError
@@ -19,16 +21,14 @@ class CacheItem(BaseModel):
 
 
 class MemoryCache(BaseModel):
-    items: dict[int, CacheItem] = Field(default_factory=lambda: dict())
+    items: dict[int, CacheItem] = Field(default_factory=lambda: {})
 
     @abstractmethod
     def update(self, id: int, name: str) -> None: ...
     @abstractmethod
-    async def get(self, api: VkApiMethod, id: int) -> str: ...
+    async def get(self, api: VKApi, id: int) -> str: ...
     @abstractmethod
-    async def update_info(
-        self, api: VkApiMethod, id: int
-    ) -> tuple[bool, str]: ...
+    async def update_info(self, api: VKApi, id: int) -> tuple[bool, str]: ...
 
 
 class CacheLambda(MemoryCache):
@@ -40,11 +40,13 @@ class CacheLambda(MemoryCache):
         self.items[id] = CacheItem(name=name, TTL=TTL)
 
     async def update_info(
-        self, api: VkApiMethod, id: int, _return=False
+        self, api: VKApi, id: int, _return=False
     ) -> tuple[bool, str]:
         kwargs = self.api_args(id)
         try:
-            raw_info = await api._vk.method(self.api_method, values=kwargs)
+            raw_info = await api.api.get_api()._vk.method(
+                self.api_method, values=kwargs
+            )
             logger.debug(
                 "update info",
                 api_method=self.api_method,
@@ -80,7 +82,7 @@ class CacheLambda(MemoryCache):
             info = f"*unknown* (id: {id})"
             return False, info
 
-    async def get(self, api: VkApiMethod, id: int) -> str:
+    async def get(self, api: VKApi, id: int) -> str:
         item = self.items.get(id)
         if item is None or item.TTL <= 0:
             try:
@@ -112,23 +114,23 @@ class Caches(BaseModel):
     def _create_new(cls):
         return cls(
             user_cache=CacheLambda(
-                items=dict(),
+                items={},
                 api_method="users.get",
-                api_args=lambda id: dict(user_ids=id),
+                api_args=lambda id: {"user_ids":id},
                 result_parser=lambda d: " ".join(
                     [d["first_name"], d["last_name"]]
                 ),
             ),
             group_cache=CacheLambda(
-                items=dict(),
+                items={},
                 api_method="groups.getById",
-                api_args=lambda id: dict(group_ids=abs(id)),
+                api_args=lambda id: {"group_ids":abs(id)},
                 result_parser=lambda d: d["name"],
             ),
             chat_cache=CacheLambda(
-                items=dict(),
+                items={},
                 api_method="messages.getChatPreview",
-                api_args=lambda id: dict(peer_id=id),
+                api_args=lambda id: {"peer_id":id},
                 result_parser=lambda d: d["preview"]["title"],
             ),
         )
@@ -165,7 +167,7 @@ caches: Caches = Caches.load_cache()
 
 
 async def get_dialog_string(
-    message: Message, api: VkApiMethod, include_msg_id=False
+    message: Message, api: VKApi, include_msg_id=False
 ) -> str:
     """Returns message's dialog info
     - full info example: [ЛС] [Dialog Title / Sender Full Name] (ID:123123123)
@@ -187,31 +189,31 @@ async def get_dialog_string(
         mark = "[ЛС] "
 
     try:
-        chat = await get_dialog_name(api, peer_id)
+        chat = await get_cached_dialog_name(api, peer_id)
     except ApiError as ex:
         logger.warning(f"catch {ex}")
         chat = "*unknown*"
 
-    sender = await get_dialog_name(api, sender_id)
+    sender = await get_cached_dialog_name(api, sender_id)
     text = f"{mark}[{chat} / {sender}]" + (
         " (ID:{event.message_id})" if include_msg_id else ""
     )
     return text
 
 
-async def action_to_string(action: MessageAction, api: VkApiMethod) -> str:
+async def action_to_string(action: MessageAction, api: VKApi) -> str:
     chat_photo_update = "Обновил фото беседы"
     chat_photo_remove = "Убрал фото беседы"
     chat_create = "Создал беседу с названием «{action.text}»"
     chat_title_update = "Изменил название беседы на «{action.text}»"
 
-    async def chat_invite_user(action: MessageAction, _api: VkApiMethod):
+    async def chat_invite_user(action: MessageAction, _api: VKApi):
         assert action.member_id is not None
-        return f"Приглашен {action.email or await get_user_name(_api, action.member_id)}"
+        return f"Приглашен {action.email or await get_cached_user(_api, action.member_id)}"
 
-    async def chat_kick_user(action: MessageAction, _api: VkApiMethod):
+    async def chat_kick_user(action: MessageAction, _api: VKApi):
         assert action.member_id is not None
-        return f"Выгнан {action.email or await get_user_name(_api, action.member_id)}"
+        return f"Выгнан {action.email or await get_cached_user(_api, action.member_id)}"
 
     chat_pin_message = "Закрепил/а сообщение {action.message}"
     chat_unpin_message = "Открепил сообщение"
@@ -220,7 +222,7 @@ async def action_to_string(action: MessageAction, api: VkApiMethod) -> str:
 
     translate_dict: dict[
         MessageActionType,
-        str | Callable[[MessageAction, VkApiMethod], Awaitable[str]],
+        str | Callable[[MessageAction, VKApi], Awaitable[str]],
     ] = {
         MessageActionType.CHAT_PHOTO_UPDATE: chat_photo_update,
         MessageActionType.CHAT_PHOTO_REMOVE: chat_photo_remove,
@@ -300,7 +302,7 @@ def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
         russified_type = converting.get(item_name, item_name)
 
         if isinstance(russified_type, str):
-            convert_dict = dict(attachment_type=russified_type)
+            convert_dict = {"attachment_type": russified_type}
         else:
             convert_dict = russified_type
 
@@ -319,7 +321,7 @@ def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
     def default():
         return ("", f"""•Неизвестное вложение {attachment_type!r}•""")
 
-    translate_dict: dict[str, Callable[[], str | tuple[str, str]]] = dict()
+    translate_dict: dict[str, Callable[[], str | tuple[str, str]]] = {}
     """Значение словаря (ссылка-на-медиа, тип-медиа) | ссылка-на-медиа"""
     translate_dict.update(
         dict(
@@ -409,7 +411,7 @@ def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
 # class NewAPIMethods:
 #     @staticmethod
 #     async def get_message_info(
-#         message: Message, api: AsyncVkApi, include_msg_id=False
+#         message: Message, api: VKApi, include_msg_id=False
 #     ) -> tuple[str, str, str]:
 #         """returns: time, other_string, conservation's name
 
@@ -501,39 +503,39 @@ def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
 #         return result_str
 #     # User
 #     @staticmethod
-#     async def get_user_name(api: AsyncVkApi, user_id: int) -> str:
+#     async def get_user_name(api: VKApi, user_id: int) -> str:
 #         return await caches.user_cache.get(self.api, user_id)
 
 #     # group
 #     @staticmethod
-#     async def get_group_name(api: AsyncVkApi, group_id: int) -> str:
+#     async def get_group_name(api: VKApi, group_id: int) -> str:
 #         return await caches.group_cache.get(api, group_id)
 
 #     # Chat
 #     @staticmethod
-#     async def get_chat_name(api: AsyncVkApi, chat_id: int) -> str:
+#     async def get_chat_name(api: VKApi, chat_id: int) -> str:
 #         return await caches.chat_cache.get(api, chat_id)
 
 #     @overload
 #     @staticmethod
 #     async def get_dialog_name(
-#         api: AsyncVkApi, dialog_id: Message | int
+#         api: VKApi, dialog_id: Message | int
 #     ) -> str: ...
 #     @overload
 #     @staticmethod
 #     async def get_dialog_name(
-#         api: AsyncVkApi, dialog_id: Message | int, dialog_type: None
+#         api: VKApi, dialog_id: Message | int, dialog_type: None
 #     ) -> str: ...
 #     @overload
 #     @staticmethod
 #     async def get_dialog_name(
-#         api: AsyncVkApi,
+#         api: VKApi,
 #         dialog_id: Message | int,
 #         dialog_type: Literal["chat", "user", "group"],
 #     ) -> str: ...
 #     @staticmethod
 #     async def get_dialog_name(
-#         api: AsyncVkApi,
+#         api: VKApi,
 #         dialog_id: Message | int,
 #         dialog_type: Literal["chat", "user", "group"] | None = None,
 #     ) -> str:
@@ -580,7 +582,7 @@ def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
 
 #     @staticmethod
 #     async def parse_message(
-#         message: Message, api: AsyncVkApi, text_depth: int
+#         message: Message, api: VKApi, text_depth: int
 #     ) -> tuple[str, str]:
 #         """Return f"[{time}] {msg_data}: {msg_text}" and conversation's title"""
 #         text = message.text or "*нет текста*"
@@ -674,8 +676,8 @@ def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
 #         reply_to_message: ReplyMessage,
 #         text_depth: bool | int = False,
 #     ) -> str:
-#         reply_message_normal = Message(
-#             **(await api.messages.getById(message_ids=reply_to_message.id))[
+#         reply_message_normal = Message.model_validate(
+#             (await api.get_message(reply_to_message.id))[
 #                 "items"
 #             ][0]
 #         )
@@ -719,7 +721,7 @@ def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
 #         text_depth=-1,
 #     ) -> tuple[str, bool]:
 #         """Return output and chat_is_in_blocklist"""
-#         msgs = (await api.messages.getById(message_ids=event.message_id))[
+#         msgs = (await api.get_message(event.message_id))[
 #             "items"
 #         ]
 #         if not msgs:
@@ -732,17 +734,17 @@ def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
 
 
 # User
-async def get_user_name(api: VkApiMethod, user_id: int) -> str:
+async def get_cached_user(api: VKApi, user_id: int) -> str:
     return await caches.user_cache.get(api, user_id)
 
 
 # group
-async def get_group_name(api: VkApiMethod, group_id: int) -> str:
+async def get_cached_group_name(api: VKApi, group_id: int) -> str:
     return await caches.group_cache.get(api, group_id)
 
 
 # Chat
-async def get_chat_name(api: VkApiMethod, chat_id: int) -> str:
+async def get_cached_chat_name(api: VKApi, chat_id: int) -> str:
     return await caches.chat_cache.get(api, chat_id)
 
 
@@ -760,8 +762,8 @@ async def get_chat_name(api: VkApiMethod, chat_id: int) -> str:
 #     dialog_id: Message | int,
 #     dialog_type: Literal["chat", "user", "group"],
 # ) -> str: ...
-async def get_dialog_name(
-    api: VkApiMethod,
+async def get_cached_dialog_name(
+    api: VKApi,
     peer_id: Message | int,
     dialog_type: Literal["chat", "user", "group"] | None = None,
 ) -> str:
@@ -774,14 +776,14 @@ async def get_dialog_name(
 
     if dialog_type:
         if dialog_type == "user":
-            return await get_user_name(api, conversation_id)
+            return await get_cached_user(api, conversation_id)
         elif dialog_type == "chat":
-            return await get_chat_name(api, conversation_id)
+            return await get_cached_chat_name(api, conversation_id)
         elif dialog_type == "group":
-            return await get_group_name(api, conversation_id)
+            return await get_cached_group_name(api, conversation_id)
 
     if conversation_id > 2000000000:
-        conversation = await get_chat_name(api, conversation_id)
+        conversation = await get_cached_chat_name(api, conversation_id)
         logger.debug(
             "got dialog name",
             type="chat",
@@ -789,7 +791,7 @@ async def get_dialog_name(
             name=conversation,
         )
     elif conversation_id > 0:
-        conversation = await get_user_name(api, conversation_id)
+        conversation = await get_cached_user(api, conversation_id)
         logger.debug(
             "got dialog name",
             type="private_chat",
@@ -797,7 +799,7 @@ async def get_dialog_name(
             name=conversation,
         )
     else:
-        conversation = await get_group_name(api, conversation_id)
+        conversation = await get_cached_group_name(api, conversation_id)
         logger.debug(
             "got dialog name",
             type="group",
@@ -811,11 +813,16 @@ async def get_dialog_name(
 SEP = "\n * "
 
 
-async def parse_message(
-    message: Message, api: VkApiMethod, text_depth: int
-) -> str:
-    """Return f"[{time}] {msg_data}: {msg_text}"""
-    text = message.text or "*нет текста*"
+async def parse_message(message: Message, api: VKApi, text_depth: int) -> str:
+    """Returns 4 options:
+    ```python
+        option_1 = f"[some time] [ЛС] [Dialog Title / Sender Name] (ID:123): some text"
+        option_2 = f"[some time] [Dialog Title / Sender Name] (ID:123): some text"
+        option_3 = f"[some time] [ЛС] [Dialog Title / Sender Name]: some text"
+        option_4 = f"[some time] [Dialog Title / Sender Name]: some text"
+        ```
+    """
+    text = html.unescape(message.text) or "*нет текста*"
 
     to_add = []
     action: None | MessageAction = getattr(message, "action", None)
@@ -835,12 +842,7 @@ async def parse_message(
 
     time = f"{message.date:%d.%m.%y, %H:%M:%S}" or "Unknown time"
     string = await get_dialog_string(message, api)
-    dialog_name = await get_dialog_name(api=api, peer_id=message.peer_id)
     msg_text = text + to_add_string
-
-    # user_ask = await get_user_name(api, message.from_id)
-
-    # info_conversation = f"{msg_time} {mark}[{conversation} / {user_ask}]: {msg_text}"
 
     message_string = f"[{time}] {string}: {msg_text}"
     return message_string
@@ -866,7 +868,7 @@ def check_attachments(
 
 
 async def parse_forwarded_messages(
-    api: VkApiMethod, forwarded_messages: list[ForwardMessage], text_depth=3
+    api: VKApi, forwarded_messages: list[ForwardMessage], text_depth=3
 ) -> str:
     fwd_list: list[str] = []
     for fwd in forwarded_messages:
@@ -895,7 +897,7 @@ async def parse_forwarded_messages(
             attachments.append("С пересланными сообщениями...")
 
         attachments_str = SEP.join(attachments)
-        user = await get_user_name(api, fwd.from_id)
+        user = await get_cached_user(api, fwd.from_id)
 
         fwd_list.append(f"{user}: {fwd.text}\n{attachments_str}")
 
@@ -906,28 +908,24 @@ async def parse_forwarded_messages(
 
 
 async def parse_replied_message(
-    api: VkApiMethod,
+    api: VKApi,
     reply_to_message: ReplyMessage,
     text_depth: bool | int = False,
 ) -> str:
-    reply_message_normal = Message(
-        **(await api.messages.getById(message_ids=reply_to_message.id))[
-            "items"
-        ][0]
+    reply_message_normal = Message.model_validate(
+        await api.get_message(reply_to_message.id)
     )
-    rtm = (
-        await parse_message(
-            reply_message_normal,
-            api,
-            text_depth=(0 if text_depth >= 0 else text_depth - 1),
-        )
-    )[0]
+    rtm = await parse_message(
+        reply_message_normal,
+        api,
+        text_depth=(0 if text_depth >= 0 else text_depth - 1),
+    )
     rtm_str = ("\n" + rtm).replace("\n", SEP)
     return rtm_str
 
 
 async def check_attached_messages(
-    message: Message, to_add: list[str], api: VkApiMethod, text_depth: int
+    message: Message, to_add: list[str], api: VKApi, text_depth: int
 ) -> None:
     if text_depth == 0:
         return
@@ -951,81 +949,75 @@ async def check_attached_messages(
 
 async def parse_event(
     event: Event,
-    api: VkApiMethod,
-    # text_depth=3,
+    api: VKApi,
     text_depth=-1,
 ) -> tuple[str, bool]:
     """Return output and chat_is_in_blocklist"""
-    msgs = (await api.messages.getById(message_ids=event.message_id))["items"]
-    if not msgs:
-        raise RuntimeError("Didn't found message for event", event)
-    msg = msgs[0]
+    msg = await api.get_message(event.message_id)
     message = Message.model_validate(msg)
-    text, conversation = await parse_message(message, api, text_depth)
-    conversation = await get_dialog_name(api, msg.peer_id)
+    text = await parse_message(message, api, text_depth)
+    conversation = await get_cached_dialog_name(api, message.peer_id)
     is_in_blocklist = conversation in CHATS_BLACKLIST
     return text, is_in_blocklist
 
 
-"""
-type PHOTO_TYPES = str | bytes | pathlib.Path | io.BytesIO
-PHOTO_MAX_LEN = 1
+# type PHOTO_TYPES = str | bytes | pathlib.Path | io.BytesIO
+# PHOTO_MAX_LEN = 1
 
-@overload
-async def upload_photos(api: VkApiMethod, peer_id: int, photos: list[PHOTO_TYPES]) -> list[Photo]: ...
-@overload
-async def upload_photos(api: VkApiMethod, peer_id: int, photos: PHOTO_TYPES) -> Photo: ...
-async def upload_photos(
-    api: VkApiMethod, peer_id: int, photos: PHOTO_TYPES | list[PHOTO_TYPES]
-) -> Photo | list[Photo]:
-    # TODO: use single upload server
-    photos = photos if isinstance(photos, list) else [photos]
+# @overload
+# async def upload_photos(api: VkApiMethod, peer_id: int, photos: list[PHOTO_TYPES]) -> list[Photo]: ...
+# @overload
+# async def upload_photos(api: VkApiMethod, peer_id: int, photos: PHOTO_TYPES) -> Photo: ...
+# async def upload_photos(
+#     api: VkApiMethod, peer_id: int, photos: PHOTO_TYPES | list[PHOTO_TYPES]
+# ) -> Photo | list[Photo]:
+#     # TODO: use single upload server
+#     photos = photos if isinstance(photos, list) else [photos]
 
-    if len(photos) > PHOTO_MAX_LEN:
-        # len(photo) = 13, 13 // 5 = 2
-        result: list[Photo] = []
-        for i in range(0, len(photos) // PHOTO_MAX_LEN):
-            tmp = photos[PHOTO_MAX_LEN * i : PHOTO_MAX_LEN * (i + 1)]
-            tmp_res = await upload_photos(api, peer_id, tmp)
-            result.extend(tmp_res)
-        return result
+#     if len(photos) > PHOTO_MAX_LEN:
+#         # len(photo) = 13, 13 // 5 = 2
+#         result: list[Photo] = []
+#         for i in range(0, len(photos) // PHOTO_MAX_LEN):
+#             tmp = photos[PHOTO_MAX_LEN * i : PHOTO_MAX_LEN * (i + 1)]
+#             tmp_res = await upload_photos(api, peer_id, tmp)
+#             result.extend(tmp_res)
+#         return result
 
-    files: list[io.BytesIO] = []
-    for photo in photos:
-        if isinstance(photo, str):
-            raw = pathlib.Path(photo).read_bytes()
-        elif isinstance(photo, bytes):
-            raw = photo
-        elif isinstance(photo, pathlib.Path):
-            raw = photo.read_bytes()
-        elif isinstance(photo, io.BytesIO):
-            raw = bytes(photo.getbuffer())
-        else:
-            raise TypeError(f"Unknown type {type(photo)}!")
-        fake_file = io.BytesIO(raw)
-        files.append(fake_file)
+#     files: list[io.BytesIO] = []
+#     for photo in photos:
+#         if isinstance(photo, str):
+#             raw = pathlib.Path(photo).read_bytes()
+#         elif isinstance(photo, bytes):
+#             raw = photo
+#         elif isinstance(photo, pathlib.Path):
+#             raw = photo.read_bytes()
+#         elif isinstance(photo, io.BytesIO):
+#             raw = bytes(photo.getbuffer())
+#         else:
+#             raise TypeError(f"Unknown type {type(photo)}!")
+#         fake_file = io.BytesIO(raw)
+#         files.append(fake_file)
 
-    to_upload = dict(photo=files[0])
-    # to_upload: dict[str, io.BytesIO] = {
-    #     f"file{x}": y for (x, y) in zip(range(PHOTO_MAX_LEN), files)
-    # }
+#     to_upload = {"photo":files[0]}
+#     # to_upload: dict[str, io.BytesIO] = {
+#     #     f"file{x}": y for (x, y) in zip(range(PHOTO_MAX_LEN), files)
+#     # }
 
-    upload_server_info = GetMessagesUploadServer(**(await api.photos.getMessagesUploadServer(peer_id=peer_id)))
+#     upload_server_info = GetMessagesUploadServer(**(await api.photos.getMessagesUploadServer(peer_id=peer_id)))
 
-    upload_answer = UploadServerAnswer(
-        **(
-            await api._vk.http.post(
-                upload_server_info.upload_url, files=to_upload
-            )
-        ).json()
-    )
+#     upload_answer = UploadServerAnswer(
+#         **(
+#             await api._vk.http.post(
+#                 upload_server_info.upload_url, files=to_upload
+#             )
+#         ).json()
+#     )
 
-    result = await api.photos.saveMessagesPhoto(
-        photo=upload_answer.photos_list,
-        server=
-    )
-    # upload_answer.
+#     result = await api.photos.saveMessagesPhoto(
+#         photo=upload_answer.photos_list,
+#         server=
+#     )
+#     # upload_answer.
 
 
-    return Photo(**{})
-"""
+#     return Photo(**{})

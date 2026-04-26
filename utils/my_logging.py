@@ -1,4 +1,5 @@
 from typing import Iterable, MutableMapping
+from importlib import import_module
 import structlog
 import logging.handlers
 import logging
@@ -13,19 +14,22 @@ getLogger = get_logger = structlog.stdlib.get_logger
 LOG_DIR = "logs"
 LOG_FILE = "log.log"
 
+d_debug = dotenv.get_key(".env", "IS_DEBUG")
+d_loud = dotenv.get_key(".env", "IS_LOUD")
+
 if "--debug" in sys.argv[1:]:
     IS_DEBUG = True
-elif dotenv.get_key(".env", "IS_DEBUG") is None:
+elif d_debug is None:
     IS_DEBUG = False
 else:
-    IS_DEBUG = int(dotenv.get_key(".env", "IS_DEBUG"))
+    IS_DEBUG = bool(int(d_debug))
 
 if "--loud" in sys.argv[1:]:
     IS_LOUD = True
-elif dotenv.get_key(".env", "IS_LOUD") is None:
+elif d_loud is None:
     IS_LOUD = False
 else:
-    IS_LOUD = int(dotenv.get_key(".env", "IS_LOUD"))
+    IS_LOUD = bool(int(d_loud))
 
 LEVEL_INFO = logging.DEBUG if IS_DEBUG else logging.INFO
 LEVEL_WARNING = logging.DEBUG if IS_DEBUG else logging.WARNING
@@ -107,9 +111,8 @@ structlog.configure(
             ]
         ),
         structlog.stdlib.PositionalArgumentsFormatter(),
-        structlog.processors.StackInfoRenderer(),
-        structlog.processors.format_exc_info,
         structlog.processors.UnicodeDecoder(),
+        structlog.processors.StackInfoRenderer(),
         structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
     ],
     logger_factory=structlog.stdlib.LoggerFactory(),
@@ -118,6 +121,7 @@ structlog.configure(
 
 stream_formatter = structlog.stdlib.ProcessorFormatter(
     processors=[
+        structlog.processors.ExceptionRenderer(),
         structlog.stdlib.ProcessorFormatter.remove_processors_meta,
         structlog.dev.ConsoleRenderer(),
     ],
@@ -125,8 +129,15 @@ stream_formatter = structlog.stdlib.ProcessorFormatter(
 
 file_formatter = structlog.stdlib.ProcessorFormatter(
     processors=[
+        structlog.processors.ExceptionRenderer(
+            structlog.tracebacks.ExceptionDictTransformer(
+                locals_max_string=None, # pyright: ignore[reportArgumentType]
+                locals_max_length=None, # pyright: ignore[reportArgumentType]
+                suppress=(import_module("asyncio"),),
+            )
+        ),
         structlog.stdlib.ProcessorFormatter.remove_processors_meta,
-        structlog.processors.JSONRenderer(),
+        structlog.processors.JSONRenderer(ensure_ascii=False, indent=2),
     ],
 )
 

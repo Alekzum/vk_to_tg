@@ -41,3 +41,30 @@ def encrypt_string(string: str) -> str:
         return ""
     data = get_bytes(string)
     return encrypt(data).decode("utf-8")
+
+
+def test(string: str) -> None:
+    result_decrypt: Exception | str
+    result_encrypt: Exception | str
+    try:
+        result_decrypt = decrypt_string(string)
+    except Exception as ex:
+        result_decrypt = ex
+
+    try:
+        result_encrypt = encrypt_string(string)
+    except Exception as ex:
+        result_encrypt = ex
+
+    print(
+        f"decrypt: \n{result_decrypt} \n({type(result_decrypt)})\n\n"
+        f"encrypt: \n{result_encrypt} \n({type(result_encrypt)})"
+    )
+
+
+if __name__ == "__main__":
+    import dotenv
+
+    dotenv.load_dotenv(".env")
+    data = input("Write ur string: ")
+    test(data)

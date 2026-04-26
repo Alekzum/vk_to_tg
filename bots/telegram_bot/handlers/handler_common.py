@@ -1,3 +1,5 @@
+import traceback
+
 from aiogram import Router, Bot, types
 from aiogram.filters import Command, StateFilter
 from aiogram.utils import formatting
@@ -5,67 +7,72 @@ from aiogram_dialog import Dialog, Window, DialogManager, StartMode, ShowMode
 from aiogram_dialog.widgets.common import BaseWidget
 from aiogram_dialog.widgets.text import Const
 from aiogram_dialog.widgets.kbd import Next, Start
+from aiogram_dialog.api.exceptions import NoContextError
+
+from utils.my_logging import getLogger
 from utils.config import OWNER_ID
 
-from aiogram_dialog.api.exceptions import NoContextError
+
+from ..utils import (
+    save_user_to_data_on_click,
+    send_message_in_chunks,
+)
 from ..utils.fsm_states import (
     TGCommonStates,
     TGEchoStates,
     VKBotStates,
     TGSettingStates,
 )
-from utils.my_logging import getLogger
-import traceback
-from . import save_user_to_data, load_user_from_data, send_message_in_chunks
 
 
 logger = getLogger(__name__)
 rt = Router(name=__name__)
 
 
-HELP_MENU = formatting.as_marked_section(
-    "That you can do:",
-    "Use as echo-bot (repeat messages)",
-    "Start getting messages from VK",
-    "Tune settings (VK's token for example)",
-).as_html()
-
-
 async def echo_action(
-    msg: types.Message, widget: BaseWidget, dialog_manager: DialogManager
+    message: types.Message, _: BaseWidget, dialog_manager: DialogManager
 ):
     dialog_manager.show_mode = ShowMode.EDIT
-    await msg.copy_to(msg.chat.id)
+    await message.copy_to(message.chat.id)
 
 
 common_dialog = Dialog(
     Window(
-        Const("Hello! I an multifunctional bot (for now, later just VK-bot)."),
+        Const(
+            "Привет! Я мультифункциональный бот (пока что, потом просто бот для ВК)."
+        ),
         Next(
-            Const("Ok and?"),
-            on_click=save_user_to_data,
+            Const("И что?"),
+            on_click=save_user_to_data_on_click,
         ),
         state=TGCommonStates.START,
     ),
     Window(
-        Const(HELP_MENU),
+        Const(
+            formatting.as_marked_section(
+                "Вот, что вы можете:",
+                "Начать получать сообщения из ВК",
+                "Использовать меня, как эхо-бота (повторять сообщения)",
+                "Поменять настройки (Например токен для ВК)",
+            ).as_html()
+        ),
         Start(
-            text=Const("Start getting messages"),
+            text=Const("Начать получать сообщения"),
             id="bot_menu",
             state=VKBotStates.BEFORE_POLLING,
-            on_click=save_user_to_data,
+            on_click=save_user_to_data_on_click,
         ),
         Start(
-            text=Const("Settings"),
-            id="settings_menu",
-            state=TGSettingStates.MENU,
-            on_click=save_user_to_data,
-        ),
-        Start(
-            text=Const("Repeat messages"),
+            text=Const("Повторять сообщения"),
             id="echo_menu",
             state=TGEchoStates.MENU,
-            on_click=save_user_to_data,
+            on_click=save_user_to_data_on_click,
+        ),
+        Start(
+            text=Const("Настройки"),
+            id="settings_menu",
+            state=TGSettingStates.MENU,
+            on_click=save_user_to_data_on_click,
         ),
         state=TGCommonStates.MENU,
     ),
@@ -83,7 +90,8 @@ async def error_handler(error: types.ErrorEvent, bot: Bot):
 
 
 @rt.message(StateFilter(None), Command("start"))
-async def cmd_start(_: types.Message, dialog_manager: DialogManager):
+async def cmd_start(message: types.Message, dialog_manager: DialogManager):
+    await message.delete()
     try:
         dialog_manager.current_context()
     except NoContextError:
@@ -95,7 +103,8 @@ async def cmd_start(_: types.Message, dialog_manager: DialogManager):
 
 
 @rt.message(~StateFilter(None), Command("cancel"))
-async def cancel_state(msg: types.Message, dialog_manager: DialogManager):
+async def cancel_state(message: types.Message, dialog_manager: DialogManager):
+    await message.delete()
     await dialog_manager.reset_stack()
 
 

@@ -1,9 +1,8 @@
-from pydantic import BaseModel, Field
 from typing import cast, List, Optional
 import datetime
-
 from .attachments import Attachment
 from .enums import MessageActionType
+from pydantic import BaseModel, Field
 
 
 class Reaction(BaseModel):
@@ -12,32 +11,104 @@ class Reaction(BaseModel):
     user_ids: List[int]
 
 
-class MessageActionPhoto(BaseModel):
+class Photo(BaseModel):
     photo_50: str
     photo_100: str
     photo_200: str
 
 
-class MessageAction(BaseModel):
+class BaseMessageAction(BaseModel):
+    type: MessageActionType
+
+
+# With user
+class BaseMessageActionWithUser(BaseMessageAction):
+    member_id: int
+    email: Optional[str] = None
+
+
+class MessageActionChatInviteUser(BaseMessageActionWithUser): ...
+
+
+class MessageActionChatKickUser(BaseMessageActionWithUser): ...
+
+
+# With message
+class BaseMessageActionWithMessage(BaseMessageAction):
+    message: str
+
+
+class MessageActionChatPinMessage(
+    BaseMessageActionWithUser, BaseMessageActionWithMessage
+): ...
+
+
+class MessageActionChatUnpinMessage(
+    BaseMessageActionWithUser, BaseMessageActionWithMessage
+): ...
+
+
+# With text
+class BaseMessageActionWithText(BaseMessageAction):
+    text: str
+
+
+class MessageActionChatCreate(BaseMessageActionWithText): ...
+
+
+class MessageActionChatTitleUpdate(BaseMessageActionWithText): ...
+
+
+# With photo
+class BaseMessageActionWithPhoto(BaseMessageAction):
+    photo_: Photo = Field(alias="photo")
+
+    @property
+    def photo(self) -> Photo:
+        if self.photo is None or not self.photo:
+            raise TypeError(f"Excepted photo, got {self.photo}!")
+        return Photo.model_validate(self.photo_)
+
+
+class MessageActionChatPhotoUpdate(BaseMessageActionWithPhoto): ...
+
+
+class MessageActionChatPhotoRemove(BaseMessageAction): ...
+
+
+class MessageActionChatInviteUserByLink(BaseMessageAction): ...
+
+
+class MessageAction(
+    MessageActionChatInviteUser,
+    MessageActionChatKickUser,
+    MessageActionChatPinMessage,
+    MessageActionChatUnpinMessage,
+    MessageActionChatCreate,
+    MessageActionChatTitleUpdate,
+    MessageActionChatPhotoUpdate,
+    MessageActionChatPhotoRemove,
+    MessageActionChatInviteUserByLink,
+):
+    pass
+
+
+class MessageAction_(BaseModel):
     type: MessageActionType
     message: Optional[str] = None
-    conversation_message_id_: Optional[int] = Field(
-        None, alias="conversation_message_id"
-    )
     member_id_: Optional[int] = Field(None, alias="member_id")
     text_: Optional[str] = Field(None, alias="text")
     email_: Optional[str] = Field(None, alias="email")
     photo_: Optional[dict] = Field(None, alias="photo")
 
     @property
-    def photo(self) -> None | MessageActionPhoto:
+    def photo(self) -> None | Photo:
         if self.photo_ is None or not self.photo_:
             return None
-        return MessageActionPhoto(**self.photo_)
+        return Photo(**self.photo_)
 
     @property
     def email(self):
-        # member_id = self.member_id
         if self.type == MessageActionType.CHAT_KICK_USER:
             assert isinstance(self.member_id, int), "wtf"
             if self.member_id >= 0:
@@ -53,7 +124,7 @@ class MessageAction(BaseModel):
             MessageActionType.CHAT_CREATE,
             MessageActionType.CHAT_TITLE_UPDATE,
         }:
-            return None
+            raise AttributeError("Unknown attribute")
         text = cast(str, self.text_)
         return text
 
@@ -135,7 +206,7 @@ class Message(ReplyMessage):
     important: bool
     is_hidden: bool
     random_id: Optional[int] = None
-    action: Optional[MessageAction] = None
+    action: Optional[MessageAction_ | MessageAction] = None
     reactions: Optional[List[Reaction]] = None
     last_reaction_id: Optional[int] = None
     update_time: Optional[int] = None

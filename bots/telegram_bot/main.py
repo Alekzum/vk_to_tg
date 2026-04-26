@@ -1,6 +1,6 @@
-from .utils import get_bot
 import pathlib
 import asyncio
+from .utils import get_bot
 
 
 handlers_directory = pathlib.Path("bots/telegram_bot/handlers")

@@ -11,8 +11,8 @@ class Translation(TypedDict):
     """Message which need to be used with `.format(remain_time=..., unit_string=...)`"""
 
 
-translations: dict[str, Translation] = dict(
-    ru=Translation(
+translations: dict[str, Translation] = {
+    "ru":Translation(
         seconds_to_str={
             1: "секунду",
             2: "секунды",
@@ -22,11 +22,11 @@ translations: dict[str, Translation] = dict(
         },
         error_too_fast="слишком быстро, подожди чут-чут 🤏, вот прям {remain_time:.1f} {unit_string}",
     ),
-    en=Translation(
+    "en":Translation(
         seconds_to_str={1: "second", "default": "seconds"},
         error_too_fast="Too fast, wait just {remain_time:.1f} {unit_string}",
     ),
-)
+}
 """Get translation_table by language code.
 
 In that table there is two fields: seconds_to_str and error_too_fast.
@@ -45,7 +45,7 @@ class CooldownMiddleware(BaseMiddleware):
 
     def __init__(self, cooldown: float = 0.5):
         self.cooldown = cooldown
-        self.times: dict[int, float] = dict()
+        self.times: dict[int, float] = {}
 
     @override
     async def __call__(

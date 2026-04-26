@@ -1,5 +1,8 @@
 import html
 from typing import Any, Callable, TypeIs
+from contextlib import suppress
+import asyncio
+import re
 
 from aiogram import Router, Bot, F
 from aiogram.types import Message, CallbackQuery, ReplyParameters
@@ -20,30 +23,29 @@ from aiogram_dialog.widgets.kbd import (
 from aiogram_dialog.widgets.input import MessageInput
 from pyrogram import types
 
-from bots.telegram_bot.classes import MyTelegram
 from utils.config import Config
+from utils.my_vk_api import get_vk_api
 
-# from ..utils.my_vk import get_vk_api
-from ..utils.my_vk_classes import get_vk_api, get_dialog_name
-from ..utils.fsm_states import VKBotStates
-
-# from ...vk_bot.my_async_functions import get_dialog_name
+from bots.vk_bot.main import main
 from utils.interface import get_users
 from utils.interface import vk_interface
 from utils.interface.user_settings import UserSettingsManager
 from utils.my_exceptions import create_task_helper
-from contextlib import suppress
-import asyncio
 from utils.my_logging import getLogger
-import re
 
-from . import save_user_to_data, load_user_from_data
+
+from ...interface import MyTelegram
+from ..utils.fsm_states import TGCommonStates, VKBotStates
+from ..utils import (
+    load_user_from_data,
+    save_user_to_data_on_click,
+)
 
 
 logger = getLogger(__name__)
 rt = Router(name=__name__)
 
-tasks: dict[int, asyncio.Task] = dict()
+tasks: dict[int, asyncio.Task] = {}
 CHATS_PAGE_LEN = 6
 
 
@@ -58,9 +60,7 @@ async def edit_message():
 @rt.callback_query(
     F.data.startswith("read") & F.data.split(":")[1:].as_("data")
 )
-async def read_message(
-    callback_query: CallbackQuery, bot: Bot, data: list[str]
-):
+async def read_message(callback_query: CallbackQuery, data: list[str]):
     async def answer(text):
         await callback_query.answer(text)
         if callback_query.message:
@@ -84,7 +84,7 @@ async def read_message(
     conversation = await api.get_conversation(peer_id=vk_peer_id)
     if not conversation:
         return await answer("Not found conversation")
-    elif conversation["in_read"] >= vk_msg_id:
+    if conversation["in_read"] >= vk_msg_id:
         if isinstance(callback_query.message, Message):
             await callback_query.message.edit_reply_markup()
         return await answer("Message already read")
@@ -92,7 +92,7 @@ async def read_message(
     vk_message = await api.get_message(message_ids=[vk_msg_id])
     if not vk_message:
         return await answer("Not found message")
-    elif vk_message[0].peer_id != vk_peer_id:
+    if vk_message[0].peer_id != vk_peer_id:
         return await answer("Invalid message's peer_id (somehow)")
 
     msg = await answer("Reading message...")
@@ -180,7 +180,6 @@ async def run_task(bot: Bot, user_id: int, bg_manager: BaseDialogManager):
         for sending user into previous state in case of exception at running\
         VK fetcher
     """
-    from bots.vk_bot.main import main
 
     config = await Config.load_user_values(user_id)
     logger.debug(
@@ -211,7 +210,7 @@ async def run_task(bot: Bot, user_id: int, bg_manager: BaseDialogManager):
 
 # region stop_polls
 @rt.shutdown()
-async def stop_polls(bot: Bot, **kwargs):
+async def stop_polls(**kwargs):
     logger.debug("checking on shutdown", kwargs=kwargs)
     if not tasks:
         return
@@ -227,139 +226,69 @@ class HandlerVKThings:
 
     # region get_tg_msg_text
     @staticmethod
-    def get_tg_msg_text(message: Message) -> str:
+    def get_text_from_tg_message(message: Message) -> str:
         return HandlerVKThings.escape_regex.sub("\\1", message.md_text)
 
-    # region maybe_reply_photo
-    # TODO: combine reply and send segments
-    # it's near to impossible - i'll need to use a lot of "if" statements
-    # # Reply section
     @staticmethod
-    async def maybe_reply_photo(  # IDK ABOUT THIS.
-        msg: Message, message_input: MessageInput, dialog_manager: DialogManager
+    async def maybe_message(
+        message: Message, widget: MessageInput, dialog_manager: DialogManager
     ):
-        if not (usr := msg.from_user):
+        if not (usr := message.from_user):
+            await message.answer("Неизвестный пользователь")
             return
-        if not (photos := msg.photo):
-            return
-        if not (rtm := msg.reply_to_message):
-            return
+
+        api = await get_vk_api(user_id=usr.id)
+
+        msg_act = "send"
+        msg_type = "text"
+        msg_text = HandlerVKThings.get_text_from_tg_message(message)
+        msg_photos = msg_to = msg_in = msg_name = None
+        state = VKBotStates.Answer.MAYBE_CHOOSE_CHAT
+
+        if photos := message.photo:
+            msg_type = "photo"
+            msg_photos = max(photos, key=lambda x: x.height).file_id
+
+        if (rtm := message.reply_to_message) and (
+            vk_id := await vk_interface.get_vk_id(
+                tg_chat_id=message.chat.id, tg_msg_id=rtm.message_id
+            )
+        ):
+            msg_to = vk_id
+            vk_message = await api.get_message(message_ids=vk_id)
+            msg_in = vk_message.peer_id
+            msg_name = await api.get_dialog_name(vk_message.peer_id)
+            state = VKBotStates.Answer.SEND_MESSAGE
 
         # usr = msg.from_user.id
         logger.debug("maybe_answer", user_id={usr.id})
 
-        vk_id = await vk_interface.get_vk_id(
-            tg_chat_id=msg.chat.id, tg_msg_id=rtm.message_id
-        )
-        if vk_id is None:
-            return await msg.answer("Я не знаю такое сообщение :(")
+        msg_data = {
+            "mgs_act": msg_act,
+            "mgs_type": msg_type,
+            "msg_text": msg_text,
+            "mgs_photos": msg_photos,
+            "mgs_to": msg_to,
+            "msg_in": msg_in,
+            "mgs_name": msg_name,
+        }
 
-        api = await get_vk_api(user_id=usr.id)
-
-        vk_message = await api.get_message(message_ids=vk_id)
-
-        msg_data = dict(
-            mgs_act="reply",
-            mgs_type="photo",
-            mgs_photos=max(photos, key=lambda x: x.height).file_id,
-            mgs_caption=HandlerVKThings.get_tg_msg_text(msg),
-            mgs_to=vk_id,
-            msg_in=vk_message.peer_id,
-            mgs_name=await get_dialog_name(api, vk_message.peer_id),
-        )
         dialog_manager.dialog_data.update(msg_data)
         await dialog_manager.start(
-            VKBotStates.Answer.SEND_MESSAGE, data=msg_data
-        )
-
-    # region maybe_reply_text
-    @staticmethod
-    async def maybe_reply_text(
-        msg: Message, message_input: MessageInput, dialog_manager: DialogManager
-    ):
-        assert (rtm := msg.reply_to_message)
-        if not (usr := msg.from_user):
-            return
-
-        # usr = msg.from_user.id
-        logger.debug("maybe_answer", user_id={usr.id})
-
-        vk_id = await vk_interface.get_vk_id(
-            tg_chat_id=msg.chat.id, tg_msg_id=rtm.message_id
-        )
-        if vk_id is None:
-            return await msg.answer("Я не знаю такое сообщение :(")
-
-        api = await get_vk_api(user_id=usr.id)
-        vk_message = await api.get_message(message_ids=vk_id)
-        msg_data = dict(
-            msg_act="reply",
-            msg_type="text",
-            msg_text=HandlerVKThings.get_tg_msg_text(msg),
-            msg_to=vk_id,
-            msg_in=vk_message.peer_id,
-            msg_name=await get_dialog_name(api, vk_message.peer_id),
-        )
-        dialog_manager.dialog_data.update(msg_data)
-        await dialog_manager.start(
-            VKBotStates.Answer.SEND_MESSAGE, data=msg_data
-        )
-
-    # region maybe_send_photo
-    # # Send section
-    @staticmethod
-    async def maybe_send_photo(  # IDK ABOUT THIS.
-        msg: Message, message_input: MessageInput, dialog_manager: DialogManager
-    ):
-        if not (photos := msg.photo):
-            return
-
-        msg_data = dict(
-            msg_act="send",
-            msg_type="photo",
-            msg_photo=max(photos, key=lambda x: x.height).file_id,
-            msg_text=HandlerVKThings.get_tg_msg_text(msg),
-            msg_to=None,
-            msg_in=None,
-            msg_name=None,
-        )
-        dialog_manager.dialog_data.update(msg_data)
-        if dialog_manager.dialog_data["msg_act"] != "send":
-            raise RuntimeError
-
-        await dialog_manager.start(
-            VKBotStates.Answer.MAYBE_CHOOSE_CHAT, data=msg_data
-        )
-
-    # region maybe_send_text
-    @staticmethod
-    async def maybe_send_text(
-        msg: Message, message_input: MessageInput, dialog_manager: DialogManager
-    ):
-        msg_data = dict(
-            msg_act="send",
-            msg_type="text",
-            msg_text=HandlerVKThings.get_tg_msg_text(msg),
-            msg_to=None,
-            msg_in=None,
-            msg_name=None,
-        )
-        dialog_manager.dialog_data.update(msg_data)
-
-        await dialog_manager.start(
-            VKBotStates.Answer.MAYBE_CHOOSE_CHAT, data=msg_data
+            state,
+            data=msg_data,
         )
 
     # region on_menu
     @staticmethod
-    async def on_before_polling(dialog_manager: DialogManager, *args, **kwargs):
+    async def on_before_polling(dialog_manager: DialogManager, *_, **__):
         user = await load_user_from_data(dialog_manager=dialog_manager)
         bot: Bot = dialog_manager.middleware_data["bot"]
         assert user
         polling_state_manager = UserSettingsManager(user.id).polling_state
         polling_state = await polling_state_manager.get()
         if polling_state is None:
-            return dict(message="Не нашли необходимые данные :(")
+            return {"message": "Не нашли необходимые данные :("}
 
         ctx = dialog_manager.current_context()
         prev_state = ctx.state.group._get_all_states()[
@@ -367,12 +296,21 @@ class HandlerVKThings:
         ]
         if prev_state is VKBotStates.POLLING:
             prev_text = "Получение сообщений уже остановлено"
+        elif prev_state is TGCommonStates.MENU:
+            return {}
         else:
             prev_text = "Получение сообщений выключено"
 
         if not polling_state:
-            return dict(message=prev_text)
-        task = tasks[user.id]
+            return {"message": prev_text}
+
+        task = tasks.get(user.id)
+        if task is None:
+            await polling_state_manager.set(False)
+            return {
+                "message": "Из-за неизвестной причины получение "
+                "сообщений не было запущено",
+            }
 
         msg = await bot.send_message(
             user.id, "Останавливаем получение сообщений..."
@@ -383,7 +321,7 @@ class HandlerVKThings:
             await task
         await msg.delete()
 
-        return dict(message="Получение сообщений остановлено")
+        return {"message": "Получение сообщений остановлено"}
 
     # region on_start_polling
     @staticmethod
@@ -395,7 +333,7 @@ class HandlerVKThings:
         polling_state_manager = UserSettingsManager(user.id).polling_state
         result = await polling_state_manager.get()
         if result is None:
-            return dict(message="Не нашли необходимые данные :(")
+            return {"message": "Не нашли необходимые данные :("}
 
         ctx = dialog_manager.current_context()
         prev_state = ctx.state.group._get_all_states()[
@@ -410,25 +348,13 @@ class HandlerVKThings:
 
         # if not polling_state and not tasks.get(user.id):
         if not polling_state:
-            await run_task(bot=bot, user_id=user.id, bg_manager=dialog_manager)
-            return dict(message="Получение сообщений начато")
-        return dict(message=new_text)
+            await run_task(
+                bot=bot, user_id=user.id, bg_manager=dialog_manager.bg()
+            )
+            return {"message": "Получение сообщений начато"}
+        return {"message": new_text}
 
-    maybe_inputs = (
-        MessageInput(
-            maybe_reply_photo,
-            filter=F.reply_to_message.from_user.is_bot & F.photo,
-        ),
-        MessageInput(
-            maybe_reply_text,
-            filter=F.reply_to_message.from_user.is_bot & F.text,
-        ),
-        MessageInput(
-            maybe_send_photo,
-            filter=~F.reply_to_message & F.photo,
-        ),
-        MessageInput(maybe_send_text, filter=~F.reply_to_message & F.text),
-    )
+    maybe_input = MessageInput(maybe_message)
 
     common_dialog = Dialog(
         Window(
@@ -436,10 +362,10 @@ class HandlerVKThings:
                 Const('Что бы начать получение сообщений, нажмите "далее"'),
                 Format("{message}", when="message"),
             ),
-            *maybe_inputs,
+            maybe_input,
             Row(
-                Cancel(Const("Назад"), on_click=save_user_to_data),
-                Next(Const("Далее"), on_click=save_user_to_data),
+                Cancel(Const("Назад"), on_click=save_user_to_data_on_click),
+                Next(Const("Далее"), on_click=save_user_to_data_on_click),
             ),
             state=VKBotStates.BEFORE_POLLING,
             getter=on_before_polling,
@@ -449,8 +375,8 @@ class HandlerVKThings:
                 Const("Получаем сообщения..."),
                 Format("{message}", when="message"),
             ),
-            Back(Const("Отмена"), on_click=save_user_to_data),
-            *maybe_inputs,
+            Back(Const("Отмена"), on_click=save_user_to_data_on_click),
+            maybe_input,
             state=VKBotStates.POLLING,
             getter=on_polling,
             preview_add_transitions=[Next()],

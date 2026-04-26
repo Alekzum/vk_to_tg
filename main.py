@@ -1,9 +1,10 @@
-from bots.vk_bot.main import main as vk_bot_main
-from bots.vk_bottle.main import main as vk_bottle_main
-from bots.telegram_bot.main import main as tg_bot_main
 from utils.config import OWNER_ID
 from utils.my_logging import IS_LOUD, getLogger
 from utils.my_wraps import wrap_loggers
+from bots.vk_bot.main import main as vk_bot_main
+from bots.vk_bot.handlers import load_caches
+from bots.vk_bottle.main import main as vk_bottle_main
+from bots.telegram_bot.main import main as tg_bot_main
 import asyncio
 import sys
 
@@ -25,6 +26,7 @@ async def checker(*tasks: asyncio.Task):
 
 async def main():
     wrap_loggers()
+    load_caches()
     # test()
     sys_args = sys.argv[1:]
     # task: asyncio.Task
@@ -55,15 +57,15 @@ async def main():
         # task = asyncio.create_task(run())
         # await task
     except asyncio.CancelledError:
-        logger.info("task1 is cancelled")
+        logger.info("task is cancelled")
     except KeyboardInterrupt:
-        logger.info("task1 is quitted")
+        logger.info("task is quitted")
     # try:
     #     await checker(task)
     # except asyncio.CancelledError:
-    #     logger.info("task1 is cancelled")
+    #     logger.info("task is cancelled")
     # except KeyboardInterrupt:
-    #     logger.info("task1 is quitted")
+    #     logger.info("task is quitted")
     # except Exception as ex:
     #     handle_exception(ex)
     #     raise ex

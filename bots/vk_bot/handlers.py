@@ -1,12 +1,20 @@
-# from utils.my_classes import TgMessage
+from typing import TypedDict, Any, overload, Optional, Literal
+import pathlib
+import pickle
+import asyncio
 
-# from utils.interface.vk_messages import get_tg_id, add_pair
+import pyrogram
+import pyrogram.errors
+from pyrogram.types import Message as PyrogramMessage
+from vk_api.longpoll import Event, VkEventType, VkMessageFlag
+from pydantic import BaseModel, Field
 
-from ..telegram_bot.classes import MyTelegram
-from pyrogram.types import Message
-from pyrogram import errors as pyro_errors
-from utils.my_vk_api import VkApiMethod
+from utils.my_vk_api import VKApi
 from utils.my_keyboard import make_button
+from utils.interface import vk_interface
+from utils.my_logging import getLogger
+
+from ..interface import MyTelegram
 from .utils import (
     get_pair_for_dict,
     get_tg_id,
@@ -16,25 +24,11 @@ from .utils import (
 )
 from .my_async_functions import (
     parse_event,
-    get_user_name,
-    get_chat_name,
-    get_dialog_name,
 )
-from utils.interface import vk_interface
-from vk_api.longpoll import Event, VkEventType, VkMessageFlag
-from typing import TypedDict, Any, overload, Optional, Literal
-import pathlib
-import pickle
-import pydantic
-
-from pydantic import BaseModel, Field
-from utils.my_logging import getLogger
-
-import asyncio
 
 
 class Cache[KEY, VALUE](BaseModel):
-    items: dict[KEY, VALUE] = Field(default_factory=lambda: dict())
+    items: dict[KEY, VALUE] = Field(default_factory=lambda: {})
 
 
 class Caches(TypedDict):
@@ -47,11 +41,11 @@ class Caches(TypedDict):
 
 logger = getLogger(__name__)
 
-messages_cache: dict[tuple[int, int], str] = dict()
-full_messages_cache: dict[tuple[int, int], Event] = dict()
-binds_vk_to_tg: dict[int, int] = dict()
-flags_cache: dict[int, int] = dict()
-chats_cache: dict[int, str] = dict()
+messages_cache: dict[tuple[int, int], str] = {}
+full_messages_cache: dict[tuple[int, int], Event] = {}
+binds_vk_to_tg: dict[int, int] = {}
+flags_cache: dict[int, int] = {}
+chats_cache: dict[int, str] = {}
 
 caches: Caches = Caches(
     messages_cache=messages_cache,
@@ -85,12 +79,12 @@ _last_update_string = ""
 #     funcName = caller.f_code.co_name
 #     lineno = caller.f_lineno
 #     name = caller.f_code.co_qualname
-#     return dict(
-#         filename=filename,
-#         funcName=funcName,
-#         lineno=lineno,
-#         name=name,
-#     )
+#     return {
+#         "filename":filename,
+#         "funcName":funcName,
+#         "lineno":lineno,
+#         "name":name,
+#     }
 
 
 def get_caches() -> Caches:
@@ -109,7 +103,7 @@ def load_caches() -> None:
 
     global caches
     new_caches: dict[str, Any] = pickle.loads(raw)
-    caches = Caches(**{i: new_caches.get(i, dict()) for i in caches.copy()})
+    caches = Caches(**{i: new_caches.get(i, {}) for i in caches.copy()})
     globals().update(caches)
 
 
@@ -140,14 +134,16 @@ async def edit_message(
         return
 
     if msg.text is None:
-        raise ValueError(f"Didn't found text at message with id {msg.id}; {msg=}")
+        raise ValueError(
+            f"Didn't found text at message with id {msg.id}; {msg=}"
+        )
 
     await tg_client.edit_text(
         tg_id, (msg.text.markdown + "\n" + string) if append else string
     )
 
 
-class ReadData(pydantic.BaseModel):
+class ReadData(BaseModel):
     peer_id: int
     msg_id: int
 
@@ -159,7 +155,7 @@ async def send_to_chat(
     save: bool = True,
     read_button_data: Optional[ReadData | bool] = None,
     # add_read_button: bool = False,
-) -> Message:
+) -> PyrogramMessage:
     READ_FORMATTER = "read:{peer_id}:{msg_id}"
     chat_id = tg_client.chat_id
     markup = None
@@ -228,7 +224,7 @@ async def send_to_chat(
 
 
 async def on_message_edit(
-    event: Event, api: VkApiMethod, tg_client: MyTelegram
+    event: Event, api: VKApi, tg_client: MyTelegram
 ) -> None:
     msg_data = getattr(event, "message_data", {})
     if msg_data and "reaction_id" in msg_data:
@@ -260,7 +256,7 @@ async def on_message_edit(
     await send_to_chat(event, tg_client, string)
 
 
-async def on_message_new(event: Event, api: VkApiMethod, tg_client: MyTelegram):
+async def on_message_new(event: Event, api: VKApi, tg_client: MyTelegram):
     flags_cache[getattr(event, "message_id")] = getattr(event, "flags")
 
     text, in_block_list = await parse_event(event, api)
@@ -294,10 +290,10 @@ async def on_message_new(event: Event, api: VkApiMethod, tg_client: MyTelegram):
 
 
 async def on_real_all_outgoing_messages(
-    event: Event, api: VkApiMethod, tg_client: MyTelegram
+    event: Event, api: VKApi, tg_client: MyTelegram
 ):
     # chat = get_from_peer(api, event, conversations_, groups_, profiles_)
-    chat = await get_dialog_name(api, getattr(event, "peer_id"))
+    chat = await api.get_dialog_name(getattr(event, "peer_id"))
     string = f"Read all outgoing messages in chat {chat}"
 
     logger.info(string)
@@ -306,11 +302,13 @@ async def on_real_all_outgoing_messages(
 
 
 async def on_read_all_incoming_messages(
-    event: Event, api: VkApiMethod, tg_client: MyTelegram
+    event: Event, api: VKApi, tg_client: MyTelegram
 ) -> None:
-    logger = getLogger(__name__ + ".on_read_incoming", chat_id=tg_client.chat_id)
+    logger = getLogger(
+        __name__ + ".on_read_incoming", chat_id=tg_client.chat_id
+    )
     chat_peer_id = getattr(event, "peer_id")
-    chat = await get_dialog_name(api, chat_peer_id)
+    chat = await api.get_dialog_name(chat_peer_id)
     string = f"Read all incoming messages in chat {chat}"
 
     last_read_message: int = getattr(event, "local_id")
@@ -327,7 +325,9 @@ async def on_read_all_incoming_messages(
         )
 
         # somehow get first message with button
-        unread_messages = await vk_interface.get_unread_messages(tg_client.chat_id)
+        unread_messages = await vk_interface.get_unread_messages(
+            tg_client.chat_id
+        )
         # messages = await vk_messages.get_last_vk_id(
         #     tg_client.chat_id, as_generator=True
         # )
@@ -368,8 +368,8 @@ async def on_read_all_incoming_messages(
                 try:
                     await tg_client.edit_reply_markup(msg_id=message.tg_id)
                 except (
-                    pyro_errors.MessageNotModified,
-                    pyro_errors.MessageIdInvalid,
+                    pyrogram.errors.MessageNotModified,
+                    pyrogram.errors.MessageIdInvalid,
                 ):
                     pass
                 await vk_interface.mark_vk_msg_as_read(
@@ -389,13 +389,13 @@ async def on_read_all_incoming_messages(
 
 
 on_read_all_incoming_messages_tasks: list[asyncio.Task] = list()
-on_read_all_incoming_messages_keys: dict[int, bool] = dict()
+on_read_all_incoming_messages_keys: dict[int, bool] = {}
 
 
 async def on_message_react(
-    event: Event, api: VkApiMethod, tg_client: MyTelegram
+    event: Event, api: VKApi, tg_client: MyTelegram
 ) -> None:
-    chat = await get_dialog_name(api, getattr(event, "peer_id"))
+    chat = await api.get_dialog_name(getattr(event, "peer_id"))
     # chat = get_from_peer(api, event, conversations_, groups_, profiles_)
     string = f"Read all outgoing messages in chat {chat}"
 
@@ -404,13 +404,19 @@ async def on_message_react(
     await send_to_chat(event, tg_client, string)
 
 
-async def on_user_typing(event: Event, api: VkApiMethod, tg_client: MyTelegram) -> None:
+async def on_user_typing(
+    event: Event, api: VKApi, tg_client: MyTelegram
+) -> None:
     user_id = getattr(
         event, "user_id", getattr(event, "from_user", getattr(event, "peer_id"))
     )
-    from_user = await get_dialog_name(api, user_id)
+    from_user = await api.get_dialog_name(user_id)
     # from_user = get_from_user(api, event, profiles_)
     # in_chat = get_in_chat(api, event, conversations_, groups_)
+
+    await tg_client.tg.send_chat_action(
+        chat_id=tg_client.chat_id, action=pyrogram.enums.ChatAction.TYPING
+    )
 
     logger.info(
         "Someone is typing in chat",
@@ -419,7 +425,7 @@ async def on_user_typing(event: Event, api: VkApiMethod, tg_client: MyTelegram) 
 
 
 async def on_user_typing_in_chat(
-    event: Event, api: VkApiMethod, tg_client: MyTelegram
+    event: Event, api: VKApi, tg_client: MyTelegram
 ) -> None:
     user_id = getattr(
         event, "user_id", getattr(event, "from_user", getattr(event, "peer_id"))
@@ -429,8 +435,8 @@ async def on_user_typing_in_chat(
         if ((c_id := getattr(event, "chat_id", None)) is not None)
         else getattr(event, "peer_id")
     )  # because it's chat
-    from_user = await get_dialog_name(api, user_id)
-    in_chat = await get_dialog_name(api, chat_id)
+    from_user = await api.get_dialog_name(user_id)
+    in_chat = await api.get_dialog_name(chat_id)
     # from_user = get_from_user(api, event, profiles_)
     # in_chat = get_in_chat(api, event, conversations_, groups_)
 
@@ -443,7 +449,7 @@ async def on_user_typing_in_chat(
 
 
 async def on_unread_messages_counter_update(
-    event: Event, api: VkApiMethod, tg_client: MyTelegram
+    event: Event, api: VKApi, tg_client: MyTelegram
 ) -> None:
     global _last_update_string
     # because it's always integer
@@ -463,30 +469,31 @@ def string_flags(flags: set[VkMessageFlag]):
 
 
 async def on_message_flag_interacted(
-    event: Event, api: VkApiMethod, tg_client: MyTelegram
+    event: Event, api: VKApi, tg_client: MyTelegram
 ) -> None:
-    assert event.message_id, "wtf - event with message's flag, but message_id is none"
-    # logger.debug(f"{beautify_print(event, need_to_print=False, indent=None)}")
+    assert event.message_id, (
+        "wtf - event with message's flag, but message_id is none"
+    )
 
-    # chat_id = tg_client.CHAT_ID
-    mask = getattr(event, "mask")
+    mask: int = getattr(event, "mask")
 
-    # mask 8 & flag 9 != 9
-
-    if event.type in {
-        VkEventType.MESSAGE_FLAGS_REPLACE,
-        VkEventType.MESSAGE_FLAGS_SET,
-    }:
+    old_flags = get_flags(flags_cache.get(event.message_id, 0))
+    if event.type is VkEventType.MESSAGE_FLAGS_REPLACE:
         new_flags: int = mask
         flags: set[VkMessageFlag] = get_flags(new_flags)
         string = ", ".join(flags_to_human(current_flags=flags)).title() + "\n"
-        flags_cache[event.message_id] = new_flags
+
+    elif event.type is VkEventType.MESSAGE_FLAGS_SET:
+        new_flags: int = sum(old_flags) | mask
+        flags: set[VkMessageFlag] = get_flags(new_flags)
+        string = ", ".join(flags_to_human(current_flags=flags)).title() + "\n"
 
     elif event.type == VkEventType.MESSAGE_FLAGS_RESET:
-        old_flags = get_flags(flags_cache.get(event.message_id, 0))
-        flags = get_flags(mask)
-        diff: set[VkMessageFlag] = flags or set()
-        result_mask: set[VkMessageFlag] = (old_flags - flags) or set()
+        new_flags: int = sum(old_flags) & ~mask
+
+        result_mask: set[VkMessageFlag] = get_flags(new_flags)
+        diff = get_flags(mask)
+
         about_removed_flags, about_current_flags = flags_to_human(
             removed_flags=diff, current_flags=result_mask
         )
@@ -496,36 +503,32 @@ async def on_message_flag_interacted(
         )
 
     else:
-        raise
+        raise TypeError(f"Unknown event type {event.type}!")
+
+    flags_cache[event.message_id] = new_flags
 
     save_caches()
     logger.info(string)
     string += f'* <a href="{get_message_url(event)}">сообщение</a>'
 
-    # try:
-    #     await edit_message(
-    #         tg_client=tg_client, string=string, vk_id_=event.message_id, append=True
-    #     )
-    # except KeyError:
     await send_to_chat(event, tg_client, string, save=False)
 
 
-async def on_other_event(event: Event, api: VkApiMethod, tg_client: MyTelegram) -> None:
+async def on_other_event(
+    event: Event, api: VKApi, tg_client: MyTelegram
+) -> None:
     from_id = (
-        await get_user_name(api, uid)
+        await api.get_user(uid)
         if not isinstance(uid := getattr(event, "from_id", None), bool)
         and isinstance(uid, int)
         else "*none*"
     )
     in_chat = (
-        await get_chat_name(api, uid)
+        await api.get_dialog_name(uid)
         if (uid := getattr(event, "peer_id"))
         else "*none*"
     )
 
-    # logger.info(
-    #     f"{event_display_name}, {from_id=!r}, {in_chat=!r}, | {event_all_args} | "
-    # )
     logger.info(
         "Unknown event",
         event_type=event.type,
@@ -533,47 +536,14 @@ async def on_other_event(event: Event, api: VkApiMethod, tg_client: MyTelegram) 
         in_chat=in_chat,
         raw_event=event.__dict__,
     )
-    # logger.debug("...", event_type=event.type, raw_event=event.__dict__)
-
-
-def resolve_chat_id(
-    peer_id: Optional[int] = None,
-    chat_id: Optional[int] = None,
-    user_id: Optional[int] = None,
-): ...
-
-
-# flags_human_negatived = {
-#     VkMessageFlag.UNREAD: "Сообщение прочитано",
-#     VkMessageFlag.IMPORTANT: "Не помеченное сообщение",
-#     VkMessageFlag.SPAM: 'Сообщение не помечено как "Спам".',
-#     VkMessageFlag.DELETED: "Сообщение убрано из корзины",
-#     VkMessageFlag.DELETED_ALL: "Сообщение не удалено для всех получателей",
-# }
-
-
-# flags_human = {
-#     VkMessageFlag.UNREAD: "Сообщение не прочитано",
-#     VkMessageFlag.OUTBOX: "Исходящее сообщение",
-#     VkMessageFlag.REPLIED: "На сообщение был создан ответ",
-#     VkMessageFlag.IMPORTANT: "Помеченное сообщение",
-#     VkMessageFlag.CHAT: "Сообщение отправлено через чат",
-#     VkMessageFlag.FRIENDS: "Сообщение отправлено другом",
-#     VkMessageFlag.DELETED: "Сообщение удалено (в корзине)",
-#     VkMessageFlag.FIXED: "Сообщение проверено пользователем на спам",
-#     VkMessageFlag.MEDIA: "Сообщение содержит медиаконтент",
-#     VkMessageFlag.HIDDEN: "Приветственное сообщение от сообщества",
-#     VkMessageFlag.SPAM: 'Сообщение помечено как "Спам"',
-#     VkMessageFlag.DELETED_ALL: "Сообщение удалено для всех получателей",
-# }
 
 
 flags_human_negatived = {
     VkMessageFlag.UNREAD: "Прочитано",
-    VkMessageFlag.IMPORTANT: "Не помечено",
-    VkMessageFlag.SPAM: 'Не помечено как "Спам".',
+    VkMessageFlag.IMPORTANT: "Убрана пометка",
+    VkMessageFlag.SPAM: 'Убрана пометка "Спам".',
     VkMessageFlag.DELETED: "Убрано из корзины",
-    VkMessageFlag.DELETED_ALL: "Не удалено для всех получателей",
+    VkMessageFlag.DELETED_ALL: "Отменено удаление для всех получателей",
 }
 
 
@@ -610,7 +580,9 @@ def flags_to_human(
     removed_flags: set[VkMessageFlag], current_flags: Literal[None]
 ) -> list[str]: ...
 @overload
-def flags_to_human(removed_flags: None = None, current_flags: None = None) -> None: ...
+def flags_to_human(
+    removed_flags: None = None, current_flags: None = None
+) -> None: ...
 def flags_to_human(
     removed_flags: Optional[set[VkMessageFlag]] = None,
     current_flags: Optional[set[VkMessageFlag]] = None,

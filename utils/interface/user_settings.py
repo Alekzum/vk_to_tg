@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Iterable, Any, overload, Literal
 from utils.crypt import decrypt_string, encrypt_string
 import aiosqlite
@@ -23,6 +23,18 @@ class UserInfo(BaseModel):
     @property
     def blacklist(self) -> set[str | int]:
         return _drl_blacklist(self.blacklist_ or b"")
+
+    @field_validator("vk_token")
+    @classmethod
+    def check_vk_token(cls, value) -> str:
+        if not isinstance(value, str):
+            raise TypeError(f"Excepted string, not {type(value)}!")
+
+        if value.startswith("vk."):
+            return value
+
+        return decrypt_string(value)
+        # return _drl_blacklist(self.blacklist_ or b"")
 
 
 _DB_PATH = ["data", "database.db"]
@@ -122,7 +134,7 @@ async def _update_user(
             "pinned_message_id",
         ],
         Any,
-    ] = dict()
+    ] = {}
     if blacklist is not _UNSET:
         b_list = blacklist if blacklist is not None else ""
         b_list = [b_list] if isinstance(b_list, (str, int)) else b_list
@@ -217,7 +229,9 @@ async def _get_token(tg_id: int) -> None | str:
     to_return: str | None = (
         to_return_[0] if isinstance(to_return_, tuple) else None
     )
-    token = decrypt_string(to_return or "")
+    token = decrypt_string(to_return)
+    if not token:
+        raise ValueError("Got empty token!")
     return token
 
 
@@ -369,7 +383,7 @@ class UserSettingsManager:
         async def get(self):
             return await _get_token(tg_id=self.parent.tg_id)
 
-        async def set(self, vk_token):
+        async def set(self, vk_token: str):
             return await _set_token(tg_id=self.parent.tg_id, vk_token=vk_token)
 
     class BlacklistManager(BaseManager):
@@ -380,15 +394,8 @@ class UserSettingsManager:
             return await _set_blacklist(tg_id=self.parent.tg_id, items=items)
 
     class UserManager(BaseManager):
-        async def get(self, tg_id: int | Any = _UNSET):
-            if tg_id is _UNSET:
-                return await _get_user(tg_id=self.parent.tg_id)
-            elif isinstance(tg_id, int):
-                return await _get_user(tg_id=tg_id)
-            raise TypeError(
-                f"Excepted ID or unset for tg_id, got {type(tg_id)}!",
-                type(tg_id),
-            )
+        async def get(self):
+            return await _get_user(tg_id=self.parent.tg_id)
 
         @staticmethod
         async def get_all():

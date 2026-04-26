@@ -1,5 +1,6 @@
 from utils.interface.vk_interface import get_last_vk_id
-from utils.my_vk_api import AsyncVkApi, AsyncVkLongPoll, VkLongpollMode
+from .my_vk_api import VKApi, get_vk_api
+from .my_vk_api.raw import AsyncVkLongPoll, VkLongpollMode
 
 # import vk_api.longpoll as longpoll
 from utils.config import Config
@@ -44,17 +45,20 @@ async def load_longpoll_info(
 
 async def get_client_and_longpoll(
     chat_id: int,
-) -> tuple[AsyncVkApi, AsyncVkLongPoll]:
+) -> tuple[VKApi, AsyncVkLongPoll]:
     logger = getLogger(__name__, chat_id=chat_id)
-    config = Config(chat_id)
-    await config.load_values()
-    token = config._ACCESS_TOKEN
-    vk_client = AsyncVkApi(token=token)
-    # vk_client = vk_api.VkApi(token=CONFIG.ACCESS_TOKEN)
+    # manager = UserSettingsManager(chat_id)
+
+    # token = await manager.token.get()
+    # config = await Config(chat_id).load_values()
+
+    # token = config._ACCESS_TOKEN
+    # vk_client = AsyncVkApi(token=token)
+    vk_client = await get_vk_api(chat_id)
     while True:
         try:
             vk_longpoll = AsyncVkLongPoll(
-                vk_client,
+                vk_client.api,
                 wait=WAIT_TIME,
                 preload_messages=True,
                 mode=(
