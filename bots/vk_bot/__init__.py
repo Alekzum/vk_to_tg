@@ -1,14 +1,14 @@
 from .main import handle
-from . import my_async_functions
+from .. import vk_utils
 from . import main
-from . import utils
+from .. import vk_utils
 from . import handlers
 
 
 __all__ = [
     "handle",
-    "my_async_functions",
+    "vk_utils",
     "main",
-    "utils",
+    "vk_utils",
     "handlers",
 ]

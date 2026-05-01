@@ -1,12 +1,13 @@
+import asyncio
+import sys
+
 from utils.config import OWNER_ID
 from utils.my_logging import IS_LOUD, getLogger
 from utils.my_wraps import wrap_loggers
+
 from bots.vk_bot.main import main as vk_bot_main
 from bots.vk_bot.handlers import load_caches
-from bots.vk_bottle.main import main as vk_bottle_main
 from bots.telegram_bot.main import main as tg_bot_main
-import asyncio
-import sys
 
 
 logger = getLogger(__name__)
@@ -41,7 +42,7 @@ async def main():
     async def run():
         if run_only_vk and via_vkbottle:
             logger.info("Стартует только ВК бот (через vkbottle)")
-            await vk_bottle_main(OWNER_ID)
+            # await vk_bottle_main(OWNER_ID)
         elif run_only_vk:
             logger.info("Стартует только ВК бот")
             await vk_bot_main(OWNER_ID)

@@ -12,7 +12,6 @@ from aiogram_dialog.api.exceptions import NoContextError
 from utils.my_logging import getLogger
 from utils.config import OWNER_ID
 
-
 from ..utils import (
     save_user_to_data_on_click,
     send_message_in_chunks,
@@ -87,6 +86,7 @@ async def error_handler(error: types.ErrorEvent, bot: Bot):
 
     error_str = "".join(traceback.format_exception(error.exception, limit=3))
     await send_message_in_chunks(bot, OWNER_ID, error_str)
+    raise error.exception
 
 
 @rt.message(StateFilter(None), Command("start"))

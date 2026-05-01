@@ -8,21 +8,18 @@
 
 import json
 import random
-from typing import Any
-from utils.my_logging import getLogger
 import re
 import time
-import httpx
 import asyncio
 import urllib.parse
+from typing import Any
 from hashlib import md5
 from collections import defaultdict
 
+import httpx
 import jconfig
 from vk_api.longpoll import Event, VkEventType, DEFAULT_MODE, VkLongpollMode
 from vk_api.enums import VkUserPermissions
-
-# from vk_api.exceptions import *
 from vk_api import exceptions
 from vk_api.utils import (
     code_from_number,
@@ -31,6 +28,9 @@ from vk_api.utils import (
     cookies_to_list,
     set_cookies_from_list,
 )
+
+from utils.my_logging import getLogger
+
 
 RE_LOGIN_TO = re.compile(r'"to":"(.*?)"')
 RE_LOGIN_IP_H = re.compile(r'name="ip_h" value="([a-z0-9]+)"')
@@ -107,7 +107,7 @@ class AsyncVkApi(object):
     :type session: :class:`https.AsyncClient`
     """
 
-    RPS_DELAY = 0.34  # ~3 requests per second
+    RPS_DELAY = 0.5  # ~2 requests per second
 
     def __init__(
         self,
@@ -626,7 +626,7 @@ class AsyncVkApi(object):
 
         raise exceptions.AuthError("No handler for two-factor authentication")
 
-    def get_api(self):
+    def get_api(self): 
         """Возвращает VkApiMethod(self)
 
         Позволяет обращаться к методам API как к обычным классам.
@@ -677,7 +677,7 @@ class AsyncVkApi(object):
             values["captcha_key"] = captcha_key
 
         async with self.lock:
-            # Ограничение 3 запроса в секунду
+            # Ограничение запросов в секунду
             delay = self.RPS_DELAY - (time.time() - self.last_request)
 
             if delay > 0:
@@ -721,7 +721,10 @@ class AsyncVkApi(object):
 
                 if response is not None:
                     return response
-            error.add_note(f"{method=}, {values=}, {captcha_key=}, {captcha_sid=}, {raw=}")
+            values["access_token"] = "vk1.a." + "*" * 215
+            error.add_note(
+                f"{method=}, {values=}, {captcha_key=}, {captcha_sid=}, {raw=}"
+            )
             raise error
 
         return response if raw else response["response"]

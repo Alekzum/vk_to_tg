@@ -6,23 +6,26 @@ import asyncio
 import pyrogram
 import pyrogram.errors
 from pyrogram.types import Message as PyrogramMessage
+from pyrogram.types.bots_and_keyboards.inline_keyboard_markup import (
+    InlineKeyboardMarkup,
+)
 from vk_api.longpoll import Event, VkEventType, VkMessageFlag
 from pydantic import BaseModel, Field
 
-from utils.my_vk_api import VKApi
-from utils.my_keyboard import make_button
+from utils.vk_api import VKApi
+from utils.keyboard import make_button
 from utils.interface import vk_interface
 from utils.my_logging import getLogger
 
 from ..interface import MyTelegram
-from .utils import (
+from ..vk_utils import (
     get_pair_for_dict,
     get_tg_id,
     add_pair,
     get_message_url,
     find_first_message_media_url_index,
 )
-from .my_async_functions import (
+from ..vk_utils import (
     parse_event,
 )
 
@@ -158,7 +161,7 @@ async def send_to_chat(
 ) -> PyrogramMessage:
     READ_FORMATTER = "read:{peer_id}:{msg_id}"
     chat_id = tg_client.chat_id
-    markup = None
+    markup: InlineKeyboardMarkup | None = None
     # if add_read_button:
     #     markup = make_button(
     #         "Прочитать", READ_FORMATTER.format(peer_id=getattr(event, "peer_id"), msg_id=event.msg_id)
@@ -234,23 +237,26 @@ async def on_message_edit(
     if isInBlocklist:
         return
 
-    _previous_message = _full_previous_message = None
+    previous_message = full_previous_message = None
     pair_for_dict = get_pair_for_dict(event)
     if pair_for_dict and pair_for_dict in messages_cache:
-        _previous_message = messages_cache[pair_for_dict]
-        _full_previous_message = full_messages_cache.get(pair_for_dict)
+        previous_message = messages_cache[pair_for_dict]
+        full_previous_message = full_messages_cache.get(pair_for_dict)
 
     string = f"[redacted] {text}"
     if pair_for_dict:
         messages_cache[pair_for_dict] = text
 
+    if text == previous_message:
+        logger.debug("skip - equal strings")
+        return
     logger.info("Redacted text", text=text)
     logger.debug(
         "Redacted text",
-        event_object=event,
+        event_object=event.__dict__,
         text=text,
-        prev_msg=_previous_message,
-        full_prev_msg=_full_previous_message,
+        prev_msg=previous_message,
+        full_prev_msg=full_previous_message.__dict__,
     )
 
     await send_to_chat(event, tg_client, string)
@@ -269,7 +275,7 @@ async def on_message_new(event: Event, api: VKApi, tg_client: MyTelegram):
         full_messages_cache[pair_for_dict] = event
 
     if not in_block_list:
-        logger.info(text)
+        logger.info("new message", message=text)
         logger.debug(
             "new message",
             event_type=event.type,
@@ -293,10 +299,10 @@ async def on_real_all_outgoing_messages(
     event: Event, api: VKApi, tg_client: MyTelegram
 ):
     # chat = get_from_peer(api, event, conversations_, groups_, profiles_)
-    chat = await api.get_dialog_name(getattr(event, "peer_id"))
+    chat = await api.get_dialog(getattr(event, "peer_id"))
     string = f"Read all outgoing messages in chat {chat}"
 
-    logger.info(string)
+    logger.info("outgoing event", string=string)
 
     await send_to_chat(event, tg_client, string)
 
@@ -308,13 +314,17 @@ async def on_read_all_incoming_messages(
         __name__ + ".on_read_incoming", chat_id=tg_client.chat_id
     )
     chat_peer_id = getattr(event, "peer_id")
-    chat = await api.get_dialog_name(chat_peer_id)
+    chat = await api.get_dialog(chat_peer_id)
     string = f"Read all incoming messages in chat {chat}"
 
+    before_id: int = getattr(event, "local_id")
+    chat = await api.get_message(before_id)
     last_read_message: int = getattr(event, "local_id")
 
     logger.info(
-        string,
+        "read incoming messages",
+        chat=chat,
+        before_id=before_id,
     )
 
     await send_to_chat(event, tg_client, string)
@@ -395,9 +405,9 @@ on_read_all_incoming_messages_keys: dict[int, bool] = {}
 async def on_message_react(
     event: Event, api: VKApi, tg_client: MyTelegram
 ) -> None:
-    chat = await api.get_dialog_name(getattr(event, "peer_id"))
+    chat = await api.get_dialog(getattr(event, "peer_id"))
     # chat = get_from_peer(api, event, conversations_, groups_, profiles_)
-    string = f"Read all outgoing messages in chat {chat}"
+    string = f"Reacted on message in chat {chat}"
 
     logger.info(string)
 
@@ -410,7 +420,7 @@ async def on_user_typing(
     user_id = getattr(
         event, "user_id", getattr(event, "from_user", getattr(event, "peer_id"))
     )
-    from_user = await api.get_dialog_name(user_id)
+    from_user = await api.get_dialog(user_id)
     # from_user = get_from_user(api, event, profiles_)
     # in_chat = get_in_chat(api, event, conversations_, groups_)
 
@@ -435,8 +445,8 @@ async def on_user_typing_in_chat(
         if ((c_id := getattr(event, "chat_id", None)) is not None)
         else getattr(event, "peer_id")
     )  # because it's chat
-    from_user = await api.get_dialog_name(user_id)
-    in_chat = await api.get_dialog_name(chat_id)
+    from_user = await api.get_dialog(user_id)
+    in_chat = await api.get_dialog(chat_id)
     # from_user = get_from_user(api, event, profiles_)
     # in_chat = get_in_chat(api, event, conversations_, groups_)
 
@@ -468,50 +478,65 @@ def string_flags(flags: set[VkMessageFlag]):
     return ", ".join({i.name for i in flags})
 
 
+sep = "\n - "
+flag_prefix = "\nФлаги: "
+
+
 async def on_message_flag_interacted(
     event: Event, api: VKApi, tg_client: MyTelegram
 ) -> None:
-    assert event.message_id, (
-        "wtf - event with message's flag, but message_id is none"
-    )
-
+    message_id: int = getattr(event, "message_id")
     mask: int = getattr(event, "mask")
 
-    old_flags = get_flags(flags_cache.get(event.message_id, 0))
+    old_flags = get_flags(flags_cache.get(message_id, 0))
     if event.type is VkEventType.MESSAGE_FLAGS_REPLACE:
         new_flags: int = mask
         flags: set[VkMessageFlag] = get_flags(new_flags)
-        string = ", ".join(flags_to_human(current_flags=flags)).title() + "\n"
+        string = (
+            sep + sep.join(flags_to_human(current_flags=flags)).title() + "\n"
+        )
 
     elif event.type is VkEventType.MESSAGE_FLAGS_SET:
         new_flags: int = sum(old_flags) | mask
         flags: set[VkMessageFlag] = get_flags(new_flags)
-        string = ", ".join(flags_to_human(current_flags=flags)).title() + "\n"
+        string = (
+            sep + sep.join(flags_to_human(current_flags=flags)).title() + "\n"
+        )
 
     elif event.type == VkEventType.MESSAGE_FLAGS_RESET:
         new_flags: int = sum(old_flags) & ~mask
 
-        result_mask: set[VkMessageFlag] = get_flags(new_flags)
-        diff = get_flags(mask)
+        flags: set[VkMessageFlag] = get_flags(new_flags)
+        diff: set[VkMessageFlag] = get_flags(mask)
 
         about_removed_flags, about_current_flags = flags_to_human(
-            removed_flags=diff, current_flags=result_mask
+            removed_flags=diff, current_flags=flags
         )
-        string = (
-            f"{', '.join(about_removed_flags).title()}\n"
-            f"{', '.join(about_current_flags).title()}\n"
-        )
+        string = sep + sep.join(about_removed_flags + about_current_flags)
 
     else:
         raise TypeError(f"Unknown event type {event.type}!")
 
-    flags_cache[event.message_id] = new_flags
+    flags_cache[message_id] = new_flags
 
     save_caches()
-    logger.info(string)
-    string += f'* <a href="{get_message_url(event)}">сообщение</a>'
+    string += f'\n* <a href="{get_message_url(event)}">сообщение</a>'
 
-    await send_to_chat(event, tg_client, string, save=False)
+    tg_id = await get_tg_id(tg_client.chat_id, message_id)
+    logger.info("flags event", string=string)
+    if tg_id is None:
+        # logger.debug("flags - not found tg message")
+        return
+
+    tg_msg = await tg_client.get_messages(message_ids=tg_id)
+    tg_msg_text = tg_msg.text and tg_msg.text.html or ""
+    if flag_prefix in tg_msg_text:
+        # logger.debug("flags - already in tg message")
+        return
+    new_msg_text = tg_msg_text + flag_prefix + string
+
+    tg_msg = await tg_client.edit_text(msg_id=tg_id, text=new_msg_text)
+    # logger.debug("flags - added to tg message")
 
 
 async def on_other_event(
@@ -524,7 +549,7 @@ async def on_other_event(
         else "*none*"
     )
     in_chat = (
-        await api.get_dialog_name(uid)
+        await api.get_dialog(uid)
         if (uid := getattr(event, "peer_id"))
         else "*none*"
     )

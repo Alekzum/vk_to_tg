@@ -8,9 +8,9 @@ import vk_api
 from vk_api.longpoll import VkEventType, Event
 
 from utils.config import OWNER_ID
-from utils.my_vk_api.raw import AsyncVkLongPoll
-from utils.my_vk_api import VKApi
-from utils.my_longpoll import (
+from utils.vk_api.raw import AsyncVkLongPoll
+from utils.vk_api import VKApi
+from utils.longpoll import (
     get_client_and_longpoll,
     load_longpoll_info,
     save_longpoll_info,
@@ -20,9 +20,8 @@ from utils.interface.user_settings import UserSettingsManager
 from utils.my_logging import getLogger
 
 from . import handlers
-from .my_async_functions import get_cached_dialog_name
-from .utils import beautify_print
-from ..utils import send_to_tg
+from ..vk_utils import beautify_print
+from ..tg_utils import send_to_tg
 from ..interface import MyTelegram
 
 logger = getLogger(__name__)
@@ -97,7 +96,7 @@ async def handle_(event: Event, api: VKApi, tg_client: MyTelegram) -> bool:
             return False
         # logger.debug("peed id is not in blacklist", peer_id=peer_id)
         peer_name = handlers.chats_cache.get(
-            peer_id, await get_cached_dialog_name(api, peer_id)
+            peer_id, await api.get_dialog(peer_id)
         )
         if peer_name is not None:
             handlers.chats_cache[peer_id] = peer_name
@@ -111,7 +110,7 @@ async def handle_(event: Event, api: VKApi, tg_client: MyTelegram) -> bool:
         if chat_id in tg_client.config.blacklist:
             return False
 
-        chat = await get_cached_dialog_name(api, chat_id) if chat_id else None
+        chat = await api.get_dialog(chat_id) if chat_id else None
         if chat in tg_client.config.blacklist:
             return False
 
@@ -119,7 +118,7 @@ async def handle_(event: Event, api: VKApi, tg_client: MyTelegram) -> bool:
         "Handling new event",
         event_object=event,
         event_type=event.type,
-        event__dict__=event.__dict__,
+        **{"event.__dict__": event.__dict__},
     )
     if event.type == VkEventType.MESSAGE_NEW:
         print_if_its_me(event)
@@ -165,6 +164,7 @@ async def get_old_messages(
     vk_longpoll: AsyncVkLongPoll,
     tg_client: MyTelegram,
 ) -> None:
+    logger = getLogger(__name__ + ".get_old_messages")
     user_id = tg_client.chat_id
     max_msg_id = await get_last_vk_id(user_id)
     result: dict = {"more": 1}
@@ -178,6 +178,7 @@ async def get_old_messages(
             credentials=True,
             max_msg_id=max_msg_id,
         )
+        logger.debug("got history details", longpoll_details=result)
         server = result["credentials"]["server"]
         ts = result["credentials"]["ts"]
         key = result["credentials"]["key"]
@@ -188,18 +189,26 @@ async def get_old_messages(
         event: list[int]
         for event in history:
             if event[0] in {4, 5}:
-                logger.debug("LP history, event updated", event_object=event)
-                msg = await api.get_message(event[1])
+                try:
+                    msg = await api.get_message(event[1])
+                except ValueError:
+                    await save_longpoll_info(user_id, ts, pts, log=False)
+                    continue
+                if msg is None:
+                    logger.debug("not found message - deleted")
+                    await save_longpoll_info(user_id, ts, pts, log=False)
+                    continue
+                logger.debug("providing updated event", event_object=event)
                 to_new_event = event + [msg.date.timestamp(), msg.text]
                 built_event = Event(to_new_event)
             else:
-                logger.debug("LP history, event unchanged", event_object=event)
+                logger.debug("providing unchanged event", event_object=event)
                 built_event = Event(event)
 
             need_to_log = await handle(built_event, api, tg_client)
-            await save_longpoll_info(
-                user_id, vk_longpoll.ts, vk_longpoll.pts, log=False
-            )
+            vk_longpoll.ts = ts
+            vk_longpoll.pts = pts
+            await save_longpoll_info(user_id, ts, pts, log=False)
             if need_to_log:
                 index += 1
                 logger.debug(
@@ -211,7 +220,11 @@ async def get_old_messages(
                 )
                 await asyncio.sleep(0)
             if tg_client.chat_id == OWNER_ID:
-                logger.debug(f"getLongPollHistory - {event=}, {built_event=}")
+                logger.debug(
+                    "getLongPollHistory at OWNER",
+                    built_event=built_event,
+                    event_object=event,
+                )
             await asyncio.sleep(0)
 
         if index:

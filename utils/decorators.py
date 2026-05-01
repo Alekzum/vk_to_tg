@@ -1,7 +1,7 @@
 from functools import wraps
-from utils.my_logging import getLogger
 import asyncio
 import time
+from utils.my_logging import getLogger
 
 
 logger = getLogger(__name__)

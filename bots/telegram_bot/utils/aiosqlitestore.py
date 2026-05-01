@@ -1,3 +1,9 @@
+from typing import Any, Dict, Optional, Mapping
+import aiosqlite
+import sqlite3
+import pickle
+import json
+
 from aiogram.fsm.storage.base import (
     BaseStorage,
     StorageKey,
@@ -6,12 +12,6 @@ from aiogram.fsm.storage.base import (
     KeyBuilder,
 )
 from aiogram.fsm.state import State
-from typing import Any, Dict, Optional, Mapping
-
-import aiosqlite
-import sqlite3
-import pickle
-import json
 
 from utils.my_logging import getLogger
 
@@ -27,8 +27,8 @@ class AioSQLStorage(BaseStorage):
     ) -> None:
         """
         You can point a database path. It will be 'fsm_storage.db' for default.
-        It's possible to choose srtializing method: 'pickle' (default) or 'json'.
-        If you hange serializing method, you shoud delete existing database,
+        It's possible to choose serializing method: 'pickle' (default) or 'json'.
+        If you change serializing method, you should delete existing database,
         and start a new one. 'Pickle' is slower than 'json', but it can serialize
         some kind of objects, that 'json' cannot. 'Pickle' creates unreadable
         for human data in database, instead of 'json'.
@@ -57,7 +57,7 @@ class AioSQLStorage(BaseStorage):
 
     def _key(self, key: StorageKey) -> str:
         """
-        Create a key for every uniqe user, chat and bot
+        Create a key for every unique user, chat and bot
         """
         result_string = self.key_builder.build(key)
         return result_string

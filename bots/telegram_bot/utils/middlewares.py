@@ -1,7 +1,7 @@
 from typing import Callable, Dict, Any, Awaitable, TypedDict, override
+import time
 from aiogram import BaseMiddleware
 from aiogram.types import CallbackQuery, TelegramObject, User, Chat
-import time
 
 
 class Translation(TypedDict):

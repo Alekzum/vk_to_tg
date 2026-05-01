@@ -1,11 +1,10 @@
-from utils.config import Config
-from utils.my_vk_api import AsyncVkApi, get_vk_api as new_vk_api
-from utils.my_vk_api.raw import VkApiMethod
 import httpx
 from io import BytesIO
-
-# from vk_api import vk_api
 from warnings import deprecated
+
+from utils.config import Config
+from utils.vk_api import AsyncVkApi, get_vk_api as new_vk_api
+from utils.vk_api.raw import VkApiMethod
 
 
 @deprecated("Use bots\\telegram_bot\\utils\\my_typings.py:get_vk_api instead")

@@ -3,12 +3,15 @@ from __future__ import annotations
 import inspect
 import pathlib
 import sqlite3
-import dotenv
 import os
 from functools import wraps
 from dataclasses import dataclass
 from typing import Any, Literal, TypeVar, overload
+
+import dotenv
+
 from utils.my_logging import getLogger
+
 from .interface.user_settings import DB_PATH, UserSettingsManager
 
 dotenv.load_dotenv(".env")

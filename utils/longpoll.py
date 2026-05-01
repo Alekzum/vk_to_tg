@@ -1,13 +1,12 @@
-from utils.interface.vk_interface import get_last_vk_id
-from .my_vk_api import VKApi, get_vk_api
-from .my_vk_api.raw import AsyncVkLongPoll, VkLongpollMode
-
-# import vk_api.longpoll as longpoll
-from utils.config import Config
 import asyncio
-from utils.my_logging import getLogger
-
 from requests.exceptions import ConnectionError, Timeout
+
+from utils.config import Config
+from utils.my_logging import getLogger
+from utils.interface.vk_interface import get_last_vk_id
+
+from .vk_api import VKApi, get_vk_api
+from .vk_api.raw import AsyncVkLongPoll, VkLongpollMode
 
 
 # MY_CONFIG = MyConfig(OWNER_ID)

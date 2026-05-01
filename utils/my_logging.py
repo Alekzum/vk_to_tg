@@ -1,11 +1,11 @@
 from typing import Iterable, MutableMapping
 from importlib import import_module
-import structlog
 import logging.handlers
 import logging
 import sys
 import os
 
+import structlog
 import dotenv
 
 
@@ -121,7 +121,7 @@ structlog.configure(
 
 stream_formatter = structlog.stdlib.ProcessorFormatter(
     processors=[
-        structlog.processors.ExceptionRenderer(),
+        # structlog.processors.ExceptionRenderer(),
         structlog.stdlib.ProcessorFormatter.remove_processors_meta,
         structlog.dev.ConsoleRenderer(),
     ],
@@ -129,15 +129,17 @@ stream_formatter = structlog.stdlib.ProcessorFormatter(
 
 file_formatter = structlog.stdlib.ProcessorFormatter(
     processors=[
-        structlog.processors.ExceptionRenderer(
-            structlog.tracebacks.ExceptionDictTransformer(
-                locals_max_string=None, # pyright: ignore[reportArgumentType]
-                locals_max_length=None, # pyright: ignore[reportArgumentType]
-                suppress=(import_module("asyncio"),),
-            )
-        ),
+        # structlog.processors.ExceptionRenderer(
+        #     structlog.tracebacks.ExceptionDictTransformer(
+        #         locals_max_string=None,  # pyright: ignore[reportArgumentType]
+        #         locals_max_length=None,  # pyright: ignore[reportArgumentType]
+        #         suppress=(import_module("asyncio"),),
+        #     )
+        # ),
         structlog.stdlib.ProcessorFormatter.remove_processors_meta,
-        structlog.processors.JSONRenderer(ensure_ascii=False, indent=2),
+        structlog.processors.JSONRenderer(
+            ensure_ascii=False, indent=2, sort_keys=True
+        ),
     ],
 )
 

@@ -1,8 +1,8 @@
 from logging import Logger
-from structlog import wrap_logger, get_logger
 from pathlib import Path
 from importlib import import_module
-import pip
+from structlog import wrap_logger, get_logger
+import pip  # just for directory site-packages/
 
 
 def try_import(module):

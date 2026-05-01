@@ -1,5 +1,5 @@
 import io
-import logging
+import structlog
 import os
 import pathlib
 import shutil
@@ -8,6 +8,7 @@ import tempfile
 from collections import OrderedDict
 from contextlib import contextmanager
 from typing import IO, Dict, Iterable, Iterator, Mapping, Optional, Tuple, Union
+
 
 from .parser import Binding, parse_stream
 from .variables import parse_variables
@@ -18,7 +19,7 @@ from .variables import parse_variables
 # https://github.com/python/typeshed/pull/6832.
 StrPath = Union[str, "os.PathLike[str]"]
 
-logger = logging.getLogger(__name__)
+logger = structlog.getLogger(__name__)
 
 
 def with_warn_for_invalid_lines(mappings: Iterator[Binding]) -> Iterator[Binding]:

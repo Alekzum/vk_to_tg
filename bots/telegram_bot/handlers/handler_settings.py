@@ -14,17 +14,16 @@ from aiogram_dialog.widgets import (
 from aiogram_dialog.api.entities import MarkupVariant
 import vk_api
 
-from utils.my_vk_api import AsyncVkApi, VKApi, get_vk_api
+from utils.vk_api import AsyncVkApi, VKApi, get_vk_api
 from utils.config import Config
 from utils.interface.user_settings import UserSettingsManager
 from utils.my_logging import getLogger
-from utils.vk_classes.get_conversations import GetConversations
+from utils.vk_api.classes.get_conversations import GetConversations
 
 from .handler_vk_send import (
     CHATS_PAGE_LEN,
     on_page_changed,
 )
-
 from ..utils import (
     load_user_from_data,
     save_user_to_data_on_click,
@@ -55,7 +54,7 @@ class BlacklistThings:
                 continue
             try:
                 # get chat name from this ID
-                chat_name = await vk.get_dialog_name(chat)
+                chat_name = await vk.get_dialog(chat)
             except vk_api.ApiError as ex:
                 logger.warning(
                     "Didn't got dialog name",
@@ -295,7 +294,7 @@ class BlacklistThings:
 # region api key
 class AccessTokenThings:
     VK_KEY_NAME = "vk_new_access_token"
-    re_access_token = re.compile(r"^vk1\.a\.[A-Za-z0-9\-\_]+$")
+    re_access_token = re.compile(r"^vk1\.a\.[A-Za-z0-9\-\_]{215}$")
 
     @staticmethod
     def str_access_token(raw_value: Any) -> Any:

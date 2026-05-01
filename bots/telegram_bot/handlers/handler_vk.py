@@ -1,4 +1,5 @@
 import html
+from math import e
 from typing import Any, Callable, TypeIs
 from contextlib import suppress
 import asyncio
@@ -13,6 +14,7 @@ from aiogram_dialog import (
     DialogManager,
     BgManagerFactory,
 )
+from aiogram_dialog.api.entities.modes import ShowMode
 from aiogram_dialog.widgets.text import Const, Multi, Format
 from aiogram_dialog.widgets.kbd import (
     Next,
@@ -24,13 +26,13 @@ from aiogram_dialog.widgets.input import MessageInput
 from pyrogram import types
 
 from utils.config import Config
-from utils.my_vk_api import get_vk_api
+from utils.vk_api import get_vk_api
 
 from bots.vk_bot.main import main
 from utils.interface import get_users
 from utils.interface import vk_interface
 from utils.interface.user_settings import UserSettingsManager
-from utils.my_exceptions import create_task_helper
+from utils.exceptions import create_task_helper
 from utils.my_logging import getLogger
 
 
@@ -80,20 +82,23 @@ async def read_message(callback_query: CallbackQuery, data: list[str]):
     api = await get_vk_api(user_id=usr.id)
 
     if vk_peer_id is None:
-        return await answer("Not found conversation")
+        return await answer("Не найден диалог")
     conversation = await api.get_conversation(peer_id=vk_peer_id)
     if not conversation:
-        return await answer("Not found conversation")
-    if conversation["in_read"] >= vk_msg_id:
+        return await answer("Не найден диалог")
+    elif isinstance(conversation, int):
+        api.cache
+        return await answer("Не найдена подробная информация про данный диалог.")
+    elif conversation["in_read"] >= vk_msg_id:
         if isinstance(callback_query.message, Message):
             await callback_query.message.edit_reply_markup()
-        return await answer("Message already read")
+        return await answer("Сообщение уже прочитано")
 
     vk_message = await api.get_message(message_ids=[vk_msg_id])
     if not vk_message:
-        return await answer("Not found message")
+        return await answer("Не найдено сообщение")
     if vk_message[0].peer_id != vk_peer_id:
-        return await answer("Invalid message's peer_id (somehow)")
+        return await answer("Неверный идентификатор диалога у сообщения (как-то)")
 
     msg = await answer("Reading message...")
     await api.read_message(peer_id=vk_peer_id, message_id=vk_msg_id)
@@ -148,7 +153,9 @@ async def prepare_done_callback(user_id: int, bg_manager: BaseDialogManager):
                 f"Получение сообщений досрочно завершено из-за ошибки {html.escape(str(ex))}"
             )
             await UserSettingsManager(user_id).state.set(False)
-            await bg_manager.switch_to(VKBotStates.BEFORE_POLLING)
+            await bg_manager.switch_to(
+                VKBotStates.BEFORE_POLLING, show_mode=ShowMode.DELETE_AND_SEND
+            )
 
         return future.get_loop().create_task(inner(ex=ex))
 
@@ -256,9 +263,14 @@ class HandlerVKThings:
         ):
             msg_to = vk_id
             vk_message = await api.get_message(message_ids=vk_id)
-            msg_in = vk_message.peer_id
-            msg_name = await api.get_dialog_name(vk_message.peer_id)
-            state = VKBotStates.Answer.SEND_MESSAGE
+            if vk_message is not None:
+                msg_in = vk_message.peer_id
+                msg_name = await api.get_dialog(vk_message.peer_id)
+                state = VKBotStates.Answer.SEND_MESSAGE
+            else:
+                await message.answer(
+                    "Не удалось получить информацию про это сообщение из ВК"
+                )
 
         # usr = msg.from_user.id
         logger.debug("maybe_answer", user_id={usr.id})

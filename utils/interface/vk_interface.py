@@ -1,6 +1,6 @@
 from typing import NamedTuple, Generator
-import aiosqlite
 import pathlib
+import aiosqlite
 from utils.my_logging import getLogger
 
 

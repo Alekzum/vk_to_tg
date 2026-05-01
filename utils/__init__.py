@@ -1,25 +1,15 @@
 from . import my_logging
-
-# # from .. import runtime_platform
-# from . import config
-# from .interface import vk_messages
-# # from . import github
-# from . import my_classes
-# from . import decorators
-# from . import my_longpoll
-# from . import my_exceptions
 from . import dotenv
 from . import dpath
 from . import interface
-from . import my_vk_api
-from . import vk_classes
+from . import vk_api
 from . import config
 from . import crypt
 from . import decorators
-from . import my_classes
-from . import my_exceptions
-from . import my_keyboard
-from . import my_longpoll
+from . import classes
+from . import exceptions
+from . import keyboard
+from . import longpoll
 from . import my_wraps
 
 
@@ -28,14 +18,13 @@ __all__ = [
     "dotenv",
     "dpath",
     "interface",
-    "my_vk_api",
-    "vk_classes",
+    "vk_api",
     "config",
     "crypt",
     "decorators",
-    "my_classes",
-    "my_exceptions",
-    "my_keyboard",
-    "my_longpoll",
+    "classes",
+    "exceptions",
+    "keyboard",
+    "longpoll",
     "my_wraps",
 ]

@@ -4,4 +4,12 @@ from . import handler_echo
 from . import handler_settings
 from . import handler_vk
 from . import handler_vk_send
-from . import routers
+
+__all__ = [
+    "handler_common",
+    "handler_dev",
+    "handler_echo",
+    "handler_settings",
+    "handler_vk",
+    "handler_vk_send",
+]

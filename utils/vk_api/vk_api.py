@@ -1,17 +1,21 @@
 # meta
 from abc import ABCMeta, abstractmethod
-from typing import Iterable, Protocol, Sequence
-
-# vk_api
-from utils.interface.user_settings import UserSettingsManager
-from .raw import AsyncVkApi
-from .. import vk_classes
-
-# functions
-from typing import overload, Callable, Any
+from typing import (
+    Protocol,
+    Sequence,
+    overload,
+    Callable,
+    Any,
+    Literal,
+)
 from inspect import iscoroutinefunction
 
 import structlog
+
+from utils.interface.user_settings import UserSettingsManager
+
+from .raw import AsyncVkApi
+from . import classes
 
 
 def log_wrap(
@@ -111,16 +115,16 @@ class VKApiMeta[MT = MessageMeta](metaclass=ABCMeta):
     async def init(self) -> None: ...
 
     @abstractmethod
-    async def get_conversation(self, peer_id: int) -> dict[str, Any] | None: ...
+    async def get_conversation(self, peer_id: int) -> dict[str, Any] | int: ...
 
     @overload
-    async def get_message(self, message_ids: int) -> MT: ...
+    async def get_message(self, message_ids: int) -> MT | None: ...
     @overload
-    async def get_message(self, message_ids: Iterable[int]) -> Sequence[MT]: ...
+    async def get_message(self, message_ids: Sequence[int]) -> Sequence[MT]: ...
     @abstractmethod
     async def get_message(
-        self, message_ids: int | Iterable[int]
-    ) -> Sequence[MT] | MT: ...
+        self, message_ids: int | Sequence[int]
+    ) -> Sequence[MT] | MT | None: ...
 
     @abstractmethod
     async def get_group(self, group_id: int) -> str: ...
@@ -134,8 +138,11 @@ class VKApiMeta[MT = MessageMeta](metaclass=ABCMeta):
 
 class VKApi(VKApiMeta):
     def __init__(self, user_id: int) -> None:
+        from .cache import CacheMethods
+
         super().__init__(user_id)
         self.token = ""
+        self.cache = CacheMethods(self)
 
     async def init(self):
         token = await self.manager.token.get()
@@ -144,68 +151,44 @@ class VKApi(VKApiMeta):
         self.token = token
         self.api = AsyncVkApi(token=self.token)
 
-    def _parse_message(self, raw) -> vk_classes.Message:
-        return vk_classes.Message.model_validate(raw)  # pyright: ignore[reportReturnType]
+    def _parse_message(self, raw) -> classes.Message:
+        return classes.Message.model_validate(raw)  # pyright: ignore[reportReturnType]
 
     async def get_user(self, user_id: int) -> str:
-        chat = await self.api.method("users.get", {"user_ids": user_id})
-        logger.debug("got raw user")
-        chat = chat[0]
-        return " ".join(x for x in (chat["first_name"], chat["last_name"]) if x)
+        return await self.cache.get_user(user_id=user_id)
 
     async def get_chat(self, chat_id: int) -> str:
-        chat = await self.api.method(
-            "messages.getChatPreview", {"peer_id": chat_id}
-        )
-        logger.debug("got raw chat")
-        return chat["preview"]["title"]
+        return await self.cache.get_chat(chat_id=chat_id)
 
     async def get_group(self, group_id: int) -> str:
-        chat = await self.api.method("groups.getById", {"group_ids": group_id})
-        logger.debug("got raw group")
-        return chat[0]["name"]
+        return await self.cache.get_group(group_id=group_id)
 
-    async def get_dialog_name(self, peer_id: int) -> str:
+    async def get_dialog(
+        self,
+        peer_id: int,
+        dialog_type: Literal["chat", "user", "group"] | None = None,
+    ) -> str:
+        return await self.cache.get_dialog(
+            peer_id=peer_id, dialog_type=dialog_type
+        )
         return await get_dialog_name(api=self, dialog_id=peer_id)
 
-    async def get_conversation(self, peer_id: int) -> dict[str, Any] | None:
-        response = await self.api.method(
-            "messages.getConversationsById",
-            {"peer_ids": peer_id},
-        )
-        conversation = response["items"][0] if response["items"] else None
-        return conversation
+    async def get_conversation(self, peer_id: int) -> dict[str, Any] | int:
+        return await self.cache.get_conversation(peer_id=peer_id)
 
     @overload
-    async def get_message(self, message_ids: int) -> vk_classes.Message: ...
+    async def get_message(self, message_ids: int) -> classes.Message | None: ...
     @overload
     async def get_message(
-        self, message_ids: Iterable[int]
-    ) -> Sequence[vk_classes.Message]: ...
+        self, message_ids: Sequence[int]
+    ) -> list[classes.Message]: ...
     async def get_message(
-        self, message_ids: int | Iterable[int]
-    ) -> Sequence[vk_classes.Message] | vk_classes.Message:
-        raw_msg_ids = (
-            [message_ids] if isinstance(message_ids, int) else list(message_ids)
-        )
-        msg_ids = ",".join(str(x) for x in raw_msg_ids.copy())
+        self, message_ids: int | Sequence[int]
+    ) -> list[classes.Message] | classes.Message | None:
+        if isinstance(message_ids, int):
+            return await self.cache.get_message(message_id=message_ids)
 
-        response = await self.api.method(
-            "messages.getById",
-            {"message_ids": msg_ids, "extended": 1},
-        )
-
-        vk_messages = list(self._parse_message(x) for x in response["items"])
-        if not isinstance(message_ids, int):
-            return vk_messages
-
-        vk_message = vk_messages[0] if vk_messages else None
-        if not vk_message:
-            raise ValueError(
-                f"Didn't found message by {message_ids=}",
-                message_ids,
-            )
-        return vk_message
+        return await self.cache.get_messages(message_ids=message_ids)
 
     async def read_message(self, peer_id: int, message_id: int) -> bool:
         return await self.api.method(

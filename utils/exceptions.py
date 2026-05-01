@@ -1,9 +1,9 @@
 from typing import Any
 import traceback
-from utils.my_logging import getLogger
 import asyncio
 import json
 import sys
+from utils.my_logging import getLogger
 
 
 IGNORE_FILES = {

@@ -1,8 +1,8 @@
+from typing import Literal, cast, Sequence
 from pyrogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
 )
-from typing import Literal, cast, Sequence
 
 
 INPUT_DATA_NAME = [

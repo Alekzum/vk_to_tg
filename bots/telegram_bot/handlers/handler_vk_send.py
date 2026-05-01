@@ -20,16 +20,16 @@ from aiogram_dialog.api.entities import ChatEvent
 from aiogram_dialog.widgets.common import ManagedScroll
 import vk_api
 
-from utils.vk_classes import Message as VkMessage
-from utils.vk_classes.get_conversations import GetConversations
+from utils.vk_api.classes import Message as VkMessage
+from utils.vk_api.classes.get_conversations import GetConversations
 from utils.my_logging import getLogger
-from utils.my_vk_api import VKApi, get_vk_api
+from utils.vk_api import VKApi, get_vk_api
 
 from .handler_vk import CHATS_PAGE_LEN, HandlerVKThings
 from ..utils import load_user_from_data
-from ..utils.my_vk import upload_photo
+from ..utils.vk import upload_photo
 from ..utils.fsm_states import VKBotStates
-from ...vk_bot.my_async_functions import get_cached_dialog_name, parse_message
+from ...vk_utils import parse_message
 
 
 logger = getLogger(__name__)
@@ -159,7 +159,7 @@ async def send_confirm(
     out_msg = await api.api.get_api().messages.send(**send_kwargs)
 
     clear_reply_data(dialog_manager)
-    return {"message":f"Отправлено сообщение: {out_msg}"}
+    return {"message": f"Отправлено сообщение: {out_msg}"}
 
 
 # Decline answer
@@ -215,9 +215,7 @@ async def async_parse_chats(
             peer_id = chat.conversation.peer.id
             peer_type = chat.conversation.peer.type
             task = group.create_task(
-                get_cached_dialog_name(
-                    peer_id=peer_id, api=api, dialog_type=peer_type
-                )
+                api.get_dialog(peer_id=peer_id, dialog_type=peer_type)
             )
             task.add_done_callback(
                 (
@@ -243,15 +241,17 @@ async def async_parse_chats(
 
 
 async def parse_chats(
-    api, raw_chats: GetConversations, offset: int, count: int = CHATS_PAGE_LEN
+    api: VKApi,
+    raw_chats: GetConversations,
+    offset: int,
+    count: int = CHATS_PAGE_LEN,
 ) -> list[tuple[int, str, int]]:
     """list of (chat_index, chat_name, chat_peer_id)"""
 
     # we get only CHATS_PAGE_LEN chat with offset current_page*CHATS_PAGE_LEN
     raw_peers = [chat.conversation.peer.id for chat in raw_chats.response.items]
     peers_to_find: list[tuple[str, int]] = [
-        (await get_cached_dialog_name(api, peer_id), peer_id)
-        for peer_id in raw_peers
+        (await api.get_dialog(peer_id), peer_id) for peer_id in raw_peers
     ]
     peers: list[tuple[str, int]] = (
         []
