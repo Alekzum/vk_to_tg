@@ -226,7 +226,7 @@ async def send_to_chat(
     return msg
 
 
-async def on_message_edit(
+async def on_edit_message(
     event: Event, api: VKApi, tg_client: MyTelegram
 ) -> None:
     msg_data = getattr(event, "message_data", {})
@@ -262,7 +262,7 @@ async def on_message_edit(
     await send_to_chat(event, tg_client, string)
 
 
-async def on_message_new(event: Event, api: VKApi, tg_client: MyTelegram):
+async def on_new_message(event: Event, api: VKApi, tg_client: MyTelegram):
     flags_cache[getattr(event, "message_id")] = getattr(event, "flags")
 
     text, in_block_list = await parse_event(event, api)
@@ -485,6 +485,7 @@ flag_prefix = "\nФлаги: "
 async def on_message_flag_interacted(
     event: Event, api: VKApi, tg_client: MyTelegram
 ) -> None:
+    chat_id = tg_client.chat_id
     message_id: int = getattr(event, "message_id")
     mask: int = getattr(event, "mask")
 
@@ -522,20 +523,15 @@ async def on_message_flag_interacted(
     save_caches()
     string += f'\n* <a href="{get_message_url(event)}">сообщение</a>'
 
-    tg_id = await get_tg_id(tg_client.chat_id, message_id)
+    tg_id = await get_tg_id(chat_id, message_id)
     logger.info("flags event", string=string)
     if tg_id is None:
         # logger.debug("flags - not found tg message")
         return
 
-    tg_msg = await tg_client.get_messages(message_ids=tg_id)
-    tg_msg_text = tg_msg.text and tg_msg.text.html or ""
-    if flag_prefix in tg_msg_text:
-        # logger.debug("flags - already in tg message")
-        return
-    new_msg_text = tg_msg_text + flag_prefix + string
+    msg_text = flag_prefix + string
 
-    tg_msg = await tg_client.edit_text(msg_id=tg_id, text=new_msg_text)
+    tg_msg = await tg_client.reply_text(msg_id=tg_id, text=msg_text)
     # logger.debug("flags - added to tg message")
 
 

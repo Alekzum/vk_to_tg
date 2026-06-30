@@ -106,7 +106,8 @@ async def handle_(event: Event, api: VKApi, tg_client: MyTelegram) -> bool:
 
     # peer_id = getattr(event, "chat_id", None)
     # chat_id: int
-    if chat_id := round(getattr(event, "chat_id", 0) + 2e9):
+    if chat_id := getattr(event, "chat_id", None):
+        chat_id = round(chat_id + 2e9)
         if chat_id in tg_client.config.blacklist:
             return False
 
@@ -122,7 +123,7 @@ async def handle_(event: Event, api: VKApi, tg_client: MyTelegram) -> bool:
     )
     if event.type == VkEventType.MESSAGE_NEW:
         print_if_its_me(event)
-        await handlers.on_message_new(event, api, tg_client)
+        await handlers.on_new_message(event, api, tg_client)
 
     elif event.type == VkEventType.USER_TYPING:
         await handlers.on_user_typing(event, api, tg_client)
@@ -132,7 +133,7 @@ async def handle_(event: Event, api: VKApi, tg_client: MyTelegram) -> bool:
 
     elif event.type == VkEventType.MESSAGE_EDIT:
         print_if_its_me(event)
-        await handlers.on_message_edit(event, api, tg_client)
+        await handlers.on_edit_message(event, api, tg_client)
 
     elif event.type == VkEventType.READ_ALL_OUTGOING_MESSAGES:
         await handlers.on_real_all_outgoing_messages(event, api, tg_client)

@@ -4,13 +4,14 @@ import operator
 from inspect import iscoroutinefunction
 from html import escape
 
-from aiogram import Router, types, Bot
-from aiogram_dialog import Dialog, Window, DialogManager
+from aiogram import Router, types, Bot, F
+from aiogram_dialog import Dialog, StartMode, Window, DialogManager
 from aiogram_dialog.widgets import (
     text as w_text,
     kbd as w_kbd,
     input as w_input,
 )
+from aiogram.utils import formatting
 from aiogram_dialog.api.entities import MarkupVariant
 import vk_api
 
@@ -55,11 +56,10 @@ class BlacklistThings:
             try:
                 # get chat name from this ID
                 chat_name = await vk.get_dialog(chat)
-            except vk_api.ApiError as ex:
+            except Exception as ex:
                 logger.warning(
                     "Didn't got dialog name",
                     exc_info=True,
-                    # chat_id=chat,
                 )
                 failed.append((chat, ex))
 
@@ -73,7 +73,9 @@ class BlacklistThings:
                 '<a href="https://vk.com/im/convo/{chat_id}">vk.com</a>, '
                 '<a href="https://web.vk.me/convo/{chat_id}">web.vk.me</a>'
                 ")"
-            ).format(chat_name=escape(chat_name), chat_id=escape(str(chat)))
+            ).format(
+                chat_name=escape(str(chat_name)), chat_id=escape(str(chat))
+            )
             results.append(chat_with_links)
 
         if failed:
@@ -232,7 +234,7 @@ class BlacklistThings:
                 return None
             raw_chats = GetConversations(response=response)
             dialog_manager.dialog_data["vk_chat_conversations"][offset] = (
-                raw_chats
+                raw_chats.model_dump()
             )
 
         dialog_manager.dialog_data["vk_chat_list_offset"] = offset
@@ -241,7 +243,11 @@ class BlacklistThings:
 
         dialog_manager.dialog_data["vk_chat_list_data"] = chats_list
         logger.debug(
-            "return chats", user_id=user_id, chats_list_len=len(chats_list)
+            "return chats",
+            user_id=user_id,
+            chats_list_len=len(chats_list),
+            offset=offset,
+            count=CHATS_PAGE_LEN,
         )
         await dialog_manager.start(
             TGSettingStates.Blacklist.SELECT, data={"chats": chats_list}
@@ -276,6 +282,13 @@ class BlacklistThings:
             ),
             getter=chats_getter,
             state=TGSettingStates.Blacklist.SELECT,
+            preview_add_transitions=[
+                w_kbd.SwitchTo(
+                    text=w_text.Const(""),
+                    id="back2settings",
+                    state=TGSettingStates.MENU,
+                )
+            ],
         ),
         Window(
             w_text.Format(
@@ -287,6 +300,13 @@ class BlacklistThings:
             ),
             state=TGSettingStates.Blacklist.CONFIRM,
             getter=on_selected_blacklist,
+            preview_add_transitions=[
+                w_kbd.SwitchTo(
+                    text=w_text.Const(""),
+                    id="back2settings",
+                    state=TGSettingStates.MENU,
+                )
+            ],
         ),
     )
 
@@ -294,7 +314,7 @@ class BlacklistThings:
 # region api key
 class AccessTokenThings:
     VK_KEY_NAME = "vk_new_access_token"
-    re_access_token = re.compile(r"^vk1\.a\.[A-Za-z0-9\-\_]{215}$")
+    re_access_token = re.compile(r"^vk1\.a\.[A-Za-z0-9\-\_]{200,230}$")
 
     @staticmethod
     def str_access_token(raw_value: Any) -> Any:
@@ -514,6 +534,13 @@ class AccessTokenThings:
             getter=on_write_token,
             state=TGSettingStates.ApiKey.SELECT,
             markup_factory=MyRender,
+            preview_add_transitions=[
+                w_kbd.SwitchTo(
+                    text=w_text.Const(""),
+                    id="back2settings",
+                    state=TGSettingStates.MENU,
+                )
+            ],
         ),
         Window(
             w_text.Format("Хотите сохранить токен?"),
@@ -521,6 +548,75 @@ class AccessTokenThings:
             w_kbd.Back(w_text.Const("Нет"), on_click=remove_access_token),
             state=TGSettingStates.ApiKey.CONFIRM,
             markup_factory=MyRender,
+            preview_add_transitions=[
+                w_kbd.SwitchTo(
+                    text=w_text.Const(""),
+                    id="back2settings",
+                    state=TGSettingStates.MENU,
+                )
+            ],
+        ),
+    )
+
+
+class ResetSavedDataThings:
+    @staticmethod
+    async def getter_reset_saved_data(
+        dialog_manager: DialogManager,
+        event: types.CallbackQuery,
+        data: dict[str, Any],
+    ) -> dict[str, Any]:
+        user_id = event.from_user.id
+        settings_manager = UserSettingsManager(user_id)
+        prev_user_info = await settings_manager.user.get()
+        await settings_manager.user.set(ts=None, pts=None)
+
+        return {
+            "message": formatting.as_line(
+                "Сброс данных выполнен.",
+                formatting.as_marked_section(
+                    "Ваши предыдущие данные",
+                    formatting.as_key_value(
+                        "pts", formatting.Code(prev_user_info.pts)
+                    ),
+                    formatting.as_key_value(
+                        "ts", formatting.Code(prev_user_info.ts)
+                    ),
+                ),
+            ).as_markdown()
+        }
+
+    dialog = Dialog(
+        Window(
+            w_text.Const("Хотите сбросить сохранённые события?"),
+            w_kbd.Next(w_text.Const("Да")),
+            w_kbd.Cancel(w_text.Const("Нет")),
+            state=TGSettingStates.ResetSavedData.CONFIRM,
+            preview_add_transitions=[
+                w_kbd.SwitchTo(
+                    text=w_text.Const(""),
+                    id="back2settings",
+                    state=TGSettingStates.MENU,
+                )
+            ],
+        ),
+        Window(
+            w_text.Multi(
+                w_text.Const(
+                    "Выполняется сброс сохранённых событий…", when=~F["message"]
+                )
+            ),
+            w_kbd.Next(w_text.Const("Да")),
+            w_kbd.Cancel(w_text.Const("Нет")),
+            state=TGSettingStates.ResetSavedData.PROCESSING,
+            getter=getter_reset_saved_data,
+            preview_add_transitions=[
+                w_kbd.SwitchTo(
+                    text=w_text.Const(""),
+                    id="back2settings",
+                    state=TGSettingStates.MENU,
+                )
+            ],
         ),
     )
 
@@ -537,12 +633,21 @@ common_dialog = Dialog(
             id="vk_blacklist_start",
             state=TGSettingStates.Blacklist.SELECT,
             on_click=BlacklistThings.check_blacklist_access,
+            mode=StartMode.NORMAL,
         ),
         w_kbd.Start(
             w_text.Const("Изменить/Получить сохранённый API-токен"),
             id="vk_apikey_start",
             state=TGSettingStates.ApiKey.SELECT,
             on_click=save_user_to_data_on_click,
+            mode=StartMode.NORMAL,
+        ),
+        w_kbd.Start(
+            w_text.Const("Сбросить сохранённые события"),
+            id="vk_reset_saved_data_start",
+            state=TGSettingStates.ResetSavedData.CONFIRM,
+            on_click=save_user_to_data_on_click,
+            mode=StartMode.NORMAL,
         ),
         w_kbd.Cancel(
             w_text.Const("Назад"), on_click=save_user_to_data_on_click
@@ -557,4 +662,5 @@ rt.include_routers(
     common_dialog,
     BlacklistThings.dialog,
     AccessTokenThings.dialog,
+    ResetSavedDataThings.dialog,
 )

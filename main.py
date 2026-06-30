@@ -4,6 +4,7 @@ import sys
 from utils.config import OWNER_ID
 from utils.my_logging import IS_LOUD, getLogger
 from utils.my_wraps import wrap_loggers
+from utils.vk_api.cache import Caches
 
 from bots.vk_bot.main import main as vk_bot_main
 from bots.vk_bot.handlers import load_caches
@@ -28,6 +29,7 @@ async def checker(*tasks: asyncio.Task):
 async def main():
     wrap_loggers()
     load_caches()
+    cache = Caches.load_cache()
     # test()
     sys_args = sys.argv[1:]
     # task: asyncio.Task
@@ -61,6 +63,12 @@ async def main():
         logger.info("task is cancelled")
     except KeyboardInterrupt:
         logger.info("task is quitted")
+    except Exception as ex:
+        logger.info("Before error")
+        raise
+    finally:
+        logger.info("Saving cache...")
+        cache.save_cache()
     # try:
     #     await checker(task)
     # except asyncio.CancelledError:

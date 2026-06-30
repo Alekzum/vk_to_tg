@@ -1,6 +1,6 @@
-import json
 from abc import abstractmethod
-from typing import Callable, Sequence, Literal, Any, overload
+import json
+from typing import Sequence, Literal, Any, Optional
 import pathlib
 import pickle
 
@@ -12,121 +12,183 @@ from ..my_logging import getLogger
 
 
 class CacheItem(BaseModel):
-    value: Any
+    value: dict[str, Any]
     TTL: int = 5
 
 
 class MemoryCache(BaseModel):
     items: dict[int, CacheItem] = Field(default_factory=lambda: {})
 
-    @abstractmethod
-    def update(self, id: int, value: Any) -> None: ...
-    @abstractmethod
-    async def get(self, api: VKApi, id: int) -> str: ...
-    @abstractmethod
-    async def update_info(self, api: VKApi, id: int) -> tuple[bool, str]: ...
+    # @abstractmethod
+    # def update(self, id: int, value: dict[str, Any]) -> None: ...
+    # @abstractmethod
+    # async def get(self, api: VKApi, id: int) -> str: ...
+    # @abstractmethod
+    # async def update_info(self, api: VKApi, id: int) -> tuple[bool, str]: ...
 
 
 class MemoriesCache(BaseModel):
     items: dict[int, CacheItem] = Field(default_factory=lambda: {})
 
-    @abstractmethod
-    def update(self, id: int, value: Any) -> None: ...
-    @abstractmethod
-    async def get(self, api: VKApi, ids: Sequence[int]) -> Sequence[str]: ...
-    @abstractmethod
-    async def update_info(
-        self, api: VKApi, ids: Sequence[int]
-    ) -> Sequence[str]: ...
+    # @abstractmethod
+    # def update(self, id: int, value: dict[str, Any]) -> None: ...
+    # @abstractmethod
+    # async def get(self, api: VKApi, ids: Sequence[int]) -> Sequence[str]: ...
+    # @abstractmethod
+    # async def update_info(
+    #     self, api: VKApi, ids: Sequence[int]
+    # ) -> Sequence[str]: ...
 
 
 class CacheLambda(MemoryCache):
     api_method: str
-    api_args: Callable[[int], dict[str, Any]]
-    result_parser: Callable[[dict[str, Any]], str]
 
-    def update(self, id: int, value: str, TTL=5) -> None:
+    @abstractmethod
+    def api_args(self, id: int) -> dict[str, Any]: ...
+
+    def response_parser(
+        self, obj: Any, kwargs: dict[str, Any]
+    ) -> dict[str, Any]:
+        """full object from raw response"""
+
+        if isinstance(obj, list):
+            return obj[0]
+        
+        items = obj.get("items", None)
+        if items:
+            return obj["items"][0]
+        elif items is not None:  # ["items"] just empty
+            return {}
+
+        return obj
+
+    @abstractmethod
+    def result_parser(self, result: dict[str, Any]) -> Any:
+        """something from full object"""
+        return result
+
+    def update(self, id: int, value: dict[str, Any], TTL=5) -> None:
         self.items[id] = CacheItem(value=value, TTL=TTL)
 
-    async def update_info(
-        self, api: VKApi, id: int, _return=False
-    ) -> tuple[bool, str]:
-        """Saving full object in internal cache and returns title"""
-        kwargs = self.api_args(id)
-        try:
-            raw_info: (
-                dict[str, Any] | list[Any]
-            ) = await api.api.get_api()._vk.method(
-                self.api_method, values=kwargs
-            )
+    async def update_info(self, api: VKApi, id: int) -> tuple[bool, Any]:
+        """Saving full object in internal cache and returns title (or json string)"""
+        kwargs = self.api_args(id)  # only one ID provided
+
+        raw_info: Any = await api.api.get_api()._vk.method(
+            self.api_method, values=kwargs
+        )
+        logger.debug(
+            "update info",
+            api_method=self.api_method,
+            id=id,
+            raw_info=raw_info,
+        )
+        checked_info  = self.response_parser(raw_info, kwargs)
+
+        if not checked_info:  # "if object deleted"
+            if id not in self.items:
+                return False, str(id)
+            old_info = self.items[id]
+            self.update(id=id, value=old_info.value, TTL=999)
+            info = self.result_parser(old_info.value)
             logger.debug(
-                "update info",
-                api_method=self.api_method,
-                id=id,
-                raw_info=raw_info,
+                "object didn't exists, using old version",
+                old_version=old_info,
+                current_version=checked_info,
             )
+            return True, info  # "use old info"
 
-            if isinstance(raw_info, dict):
-                prepared_info: list[Any] | Any = raw_info["items"]
-            else:
-                prepared_info: list[Any] | Any = raw_info
+        self.update(id=id, value=checked_info, TTL=5)
+        info = self.result_parser(checked_info)
+        return True, info
 
-            checked_info = (
-                prepared_info[0]
-                if isinstance(prepared_info, list)
-                else prepared_info
-            )
-            self.update(id=id, value=checked_info, TTL=5)
-            info = self.result_parser(checked_info)
-            return True, info
-        except Exception as ex_:
-            ex = ex_
-
-        if _return:
-            # logger.warning(f"{id=}, {self.api_method=}, {self.api_args(id)=}, {ex=}")
-            info = str(id)
-            return False, info
-
-        if abs(id) == id:
-            info = str(id)
-            return False, info
-
-        status, temp = await self.update_info(api, abs(id), _return=True)
-
-        if status:
-            return True, temp
-        else:
-            logger.warning(
-                "didn't updated info",
-                id=id,
-                api_method=self.api_method,
-                parsed_args=self.api_args(id),
-                exc_info=ex,
-            )
-            info = str(id)
-            return False, info
-
-    async def get(self, api: VKApi, id: int, as_raw: bool = False) -> str:
-        """Saving full object in internal cache and returns title"""
+    async def get(self, api: VKApi, id: int, as_raw: bool = False) -> Any:
+        """Saving full object in internal cache and returns title (or json object)"""
         item = self.items.get(id)
         if item is None or item.TTL <= 0:
             try:
                 status, temp = await self.update_info(api, id)
+                if not status:
+                    logger.exception(
+                        "didn't got info",
+                        id=id,
+                        api_method=self.api_method,
+                        parsed_args=self.api_args(id),
+                        result=temp,
+                        exc_info=True,
+                    )
+                    return str(id)
                 logger.debug(
-                    f"{id=}, {self.api_method=}, {self.api_args(id)=}, {temp=}"
-                )
-                return temp
-            except Exception as ex:
-                logger.error(
-                    "didn't got info",
+                    "got info",
                     id=id,
                     api_method=self.api_method,
                     parsed_args=self.api_args(id),
-                    exc_info=ex,
+                    result=temp,
                 )
-                raise ex
+                return temp
+            except Exception:
+                logger.exception(
+                    "didn't got info - exception",
+                    id=id,
+                    api_method=self.api_method,
+                    parsed_args=self.api_args(id),
+                    exc_info=True,
+                )
+                return id
         self.update(id=id, value=item.value, TTL=item.TTL - 1)
-        return self.result_parser(item.value)
+        return self.result_parser(item.value) if not as_raw else item.value
+
+
+class UserCache(CacheLambda):
+    api_method: str = Field(default="users.get")
+
+    def api_args(self, id: int):
+        return {"user_ids": id}
+
+    def result_parser(self, result):
+        return " ".join(
+            x for x in [result["first_name"], result["last_name"]] if x.strip()
+        )
+
+
+class GroupCache(CacheLambda):
+    api_method: str = Field(default="groups.getById")
+
+    def api_args(self, id: int):
+        return {"group_ids": abs(id)}
+
+    def result_parser(self, result):
+        return result["name"]
+
+
+class ChatCache(CacheLambda):
+    api_method: str = Field(default="messages.getChatPreview")
+
+    def api_args(self, id: int):
+        return {"peer_id": id}
+
+    def result_parser(self, result):
+        return result["preview"]["title"]
+
+
+class ConversationCache(CacheLambda):
+    api_method: str = Field(default="messages.getConversationsById")
+
+    def api_args(self, id: int):
+        return {"peer_ids": id}
+
+    def result_parser(self, result):
+        return json.dumps(result)
+
+
+class MessageCache(CacheLambda):
+    api_method: str = Field(default="messages.getById")
+
+    def api_args(self, id: int):
+        return {"message_ids": id}
+
+    def result_parser(self, result):
+        return json.dumps(result)  # dump one object to json
 
 
 class Caches(BaseModel):
@@ -135,53 +197,32 @@ class Caches(BaseModel):
             "data", "cache_async_functions.pkl"
         )
     )
-    user_cache: CacheLambda
-    group_cache: CacheLambda
-    chat_cache: CacheLambda
-    conversation_cache: CacheLambda
-    message_cache: CacheLambda
+    user_cache: UserCache
+    """saving only title"""
+    group_cache: GroupCache
+    """saving only title"""
+    chat_cache: ChatCache
+    """saving only title"""
+    conversation_cache: ConversationCache
+    """saving conversation info as json string"""
+    message_cache: MessageCache
+    """saving messages as json string"""
 
     @classmethod
     def _create_new(cls):
         return cls(
-            user_cache=CacheLambda(
-                items={},
-                api_method="users.get",
-                api_args=lambda id: {"user_ids": id},
-                result_parser=lambda d: " ".join(
-                    x for x in [d["first_name"], d["last_name"]] if x.strip()
-                ),
-            ),
-            group_cache=CacheLambda(
-                items={},
-                api_method="groups.getById",
-                api_args=lambda id: {"group_ids": abs(id)},
-                result_parser=lambda d: d["name"],
-            ),
-            chat_cache=CacheLambda(
-                items={},
-                api_method="messages.getChatPreview",
-                api_args=lambda id: {"peer_id": id},
-                result_parser=lambda d: d["preview"]["title"],
-            ),
-            conversation_cache=CacheLambda(
-                items={},
-                api_method="messages.getConversationsById",
-                api_args=lambda id: {"peer_ids": id},
-                result_parser=lambda d: json.dumps(d),
-            ),
-            message_cache=CacheLambda(
-                items={},
-                api_method="messages.getById",
-                api_args=lambda id: {"message_ids": id},
-                result_parser=lambda d: json.dumps(d),
-            ),
+            user_cache=UserCache(),
+            group_cache=GroupCache(),
+            chat_cache=ChatCache(),
+            conversation_cache=ConversationCache(),
+            message_cache=MessageCache(),
         )
 
     @classmethod
     def load_cache(cls):
-        if getattr(Caches, "instance", None) is not None:
-            return getattr(Caches, "instance")
+        instance: Optional[Caches] = getattr(Caches, "instance", None)
+        if instance is not None:
+            return instance
         tmp = cls._create_new()
 
         cache_file = tmp.caches_file
@@ -192,17 +233,77 @@ class Caches(BaseModel):
 
         raw = cache_file.read_bytes()
         if not raw:
+            logger.info("cache not found")
             setattr(Caches, "instance", tmp)
             return tmp
 
-        obj = pickle.loads(raw)
+        logger.debug(
+            "Loading cache from file",
+            cache_file=cache_file.relative_to(pathlib.Path().absolute()),
+        )
+
+        loaded = pickle.loads(raw)
+        logger.debug(
+            "Got cache from file",
+            got_object=loaded,
+        )
+
+        try:
+            obj = cls.model_validate(loaded)
+        except Exception:
+            logger.warning("Invalid cache, creating new...", exc_info=True)
+            obj = cls._create_new()
+            setattr(Caches, "instance", obj)
+            logger.debug("Creating new cache")
+            return obj
+
+        logger.debug(
+            "Got cache from file",
+            got_result=loaded,
+            # cache_file=cache_file.relative_to(pathlib.Path().absolute()),
+        )
+
+        logger.info("got old cache")
         setattr(Caches, "instance", obj)
         return obj
 
     def save_cache(self):
         cache_file = self.caches_file
-        raw = pickle.dumps(self)
-        cache_file.write_bytes(raw)
+        logger.debug(
+            "Dumping cache to Python object",
+            cache_file=cache_file.relative_to(pathlib.Path().absolute()),
+        )
+        dumped = self.model_dump(
+            mode="json",
+            include={
+                "items",
+                "user_cache",
+                "group_cache",
+                "chat_cache",
+                "conversation_cache",
+                "message_cache",
+            },
+            # exclude_unset=True,
+            # exclude_defaults=True,
+            # exclude_none=True,
+        )
+        logger.debug(
+            "Dumping cache to bytes",
+            len_str_python_object=len(str(dumped)),
+            cache_file=cache_file.relative_to(pathlib.Path().absolute()),
+        )
+        raw = pickle.dumps(dumped)
+        logger.debug(
+            "Saving cache to file",
+            bytes_len=len(raw),
+            cache_file=cache_file.relative_to(pathlib.Path().absolute()),
+        )
+        wrote_bytes = cache_file.write_bytes(raw)
+        logger.debug(
+            "Cache saved to file",
+            wrote_bytes=wrote_bytes,
+            cache_file=cache_file.relative_to(pathlib.Path().absolute()),
+        )
 
     def __del__(self):
         self.save_cache()
@@ -230,19 +331,23 @@ class CacheMethods:
             status, msg = await self.caches.message_cache.update_info(
                 self.api, id=message_id
             )
-            return Message.model_validate_json(msg)
 
-    # async def get_messages(
-    #     self, message_ids: Sequence[int]
-    # ) -> list[Message | None]:
-    #     msgs = [
-    #         await self.caches.message_cache.get(api=self.api, id=msg_id)
-    #         for msg_id in message_ids
-    #     ]
-    #     return [
-    #         Message.model_validate_json(msg) if msg is not None else None
-    #         for msg in msgs
-    #     ]
+        if not msg:
+            return msg
+        return Message.model_validate_json(msg)
+
+    async def get_messages(
+        self, message_ids: Sequence[int]
+    ) -> list[Message | None]:
+        raw_messages = [
+            await self.caches.message_cache.get(api=self.api, id=message_id)
+            for message_id in message_ids
+        ]
+        messages = [
+            Message.model_validate_json(raw_message) if raw_message else None
+            for raw_message in raw_messages
+        ]
+        return messages
 
     async def get_chat(self, chat_id: int):
         return await self.caches.chat_cache.get(self.api, chat_id)
@@ -305,3 +410,4 @@ class CacheMethods:
 
 
 logger = getLogger(__name__)
+logger = getLogger("loud." + __name__)

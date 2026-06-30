@@ -1,11 +1,12 @@
 import html
-from math import e
 from typing import Any, Callable, TypeIs
 from contextlib import suppress
 import asyncio
 import re
 
-from aiogram import Router, Bot, F
+from aiogram import Router, Bot, F, exceptions
+import aiogram
+from aiogram.filters import Command
 from aiogram.types import Message, CallbackQuery, ReplyParameters
 from aiogram_dialog import (
     BaseDialogManager,
@@ -25,6 +26,7 @@ from aiogram_dialog.widgets.kbd import (
 from aiogram_dialog.widgets.input import MessageInput
 from pyrogram import types
 
+from bots.telegram_bot.utils.dialogs import save_user_to_data
 from utils.config import Config
 from utils.vk_api import get_vk_api
 
@@ -51,11 +53,11 @@ tasks: dict[int, asyncio.Task] = {}
 CHATS_PAGE_LEN = 6
 
 
-# region edit_message
-# read button
-@rt.edited_message()
-async def edit_message():
-    pass
+# # region edit_message
+# # read button
+# @rt.edited_message()
+# async def edit_message():
+#     pass
 
 
 # region read_message
@@ -64,7 +66,10 @@ async def edit_message():
 )
 async def read_message(callback_query: CallbackQuery, data: list[str]):
     async def answer(text):
-        await callback_query.answer(text)
+        try:
+            await callback_query.answer(text)
+        except exceptions.TelegramBadRequest:
+            pass
         if callback_query.message:
             return await callback_query.message.answer(
                 text,
@@ -88,17 +93,21 @@ async def read_message(callback_query: CallbackQuery, data: list[str]):
         return await answer("Не найден диалог")
     elif isinstance(conversation, int):
         api.cache
-        return await answer("Не найдена подробная информация про данный диалог.")
+        return await answer(
+            "Не найдена подробная информация про данный диалог."
+        )
     elif conversation["in_read"] >= vk_msg_id:
         if isinstance(callback_query.message, Message):
             await callback_query.message.edit_reply_markup()
         return await answer("Сообщение уже прочитано")
 
-    vk_message = await api.get_message(message_ids=[vk_msg_id])
+    vk_message = await api.get_message(message_ids=vk_msg_id)
     if not vk_message:
         return await answer("Не найдено сообщение")
-    if vk_message[0].peer_id != vk_peer_id:
-        return await answer("Неверный идентификатор диалога у сообщения (как-то)")
+    if vk_message.peer_id != vk_peer_id:
+        return await answer(
+            "Неверный идентификатор диалога у сообщения (как-то)"
+        )
 
     msg = await answer("Reading message...")
     await api.read_message(peer_id=vk_peer_id, message_id=vk_msg_id)
@@ -140,15 +149,18 @@ async def prepare_done_callback(user_id: int, bg_manager: BaseDialogManager):
 
     def task_post_run(future: asyncio.Task[Any]):
         if future.cancelled():
-            ex = None
+            ex = asyncio.CancelledError("cancelled")
         else:
             ex = future.exception()
 
         async def inner(ex: BaseException | None = None):
             if not is_exception(ex):
+                await UserSettingsManager(user_id).state.set(False)
                 return await tg.send_text(
                     "Получение сообщений благополучно завершено"
                 )
+            elif isinstance(ex, asyncio.CancelledError):  # by shutdown
+                return
             await tg.send_text(
                 f"Получение сообщений досрочно завершено из-за ошибки {html.escape(str(ex))}"
             )
@@ -163,9 +175,8 @@ async def prepare_done_callback(user_id: int, bg_manager: BaseDialogManager):
 
 
 # Polling
-@rt.startup()
+# @rt.startup()
 async def start_polls(bot: Bot, dialog_bg_factory: BgManagerFactory):
-
     users = await get_users()
     for user in users:
         bg_manager = dialog_bg_factory.bg(
@@ -216,9 +227,9 @@ async def run_task(bot: Bot, user_id: int, bg_manager: BaseDialogManager):
 
 
 # region stop_polls
-@rt.shutdown()
+# @rt.shutdown()
 async def stop_polls(**kwargs):
-    logger.debug("checking on shutdown", kwargs=kwargs)
+    logger.debug("checking on shutdown", kwargs=kwargs, len_tasks=len(tasks))
     if not tasks:
         return
 
@@ -348,10 +359,15 @@ class HandlerVKThings:
             return {"message": "Не нашли необходимые данные :("}
 
         ctx = dialog_manager.current_context()
-        prev_state = ctx.state.group._get_all_states()[
-            ctx.state.group._get_all_states().index(ctx.state) - 1
-        ]
-        if prev_state is VKBotStates.BEFORE_POLLING:
+        try:
+            prev_state_index = (
+                ctx.state.group._get_all_states().index(ctx.state) - 1
+            )
+            prev_state = ctx.state.group._get_all_states()[prev_state_index]
+        except ValueError:  # previous state not found
+            prev_state = None
+
+        if prev_state in {VKBotStates.BEFORE_POLLING, None}:
             new_text = "Получение сообщений запущено"
         else:
             new_text = "Получение сообщений уже идёт"
@@ -365,6 +381,24 @@ class HandlerVKThings:
             )
             return {"message": "Получение сообщений начато"}
         return {"message": new_text}
+
+    @rt.message(Command("start_polling"))
+    @staticmethod
+    async def start_polling_shortcut(
+        message: aiogram.types.Message, dialog_manager: DialogManager
+    ):
+        await dialog_manager.start(VKBotStates.POLLING)
+        
+
+    @rt.message(Command("stop_polling"))
+    @staticmethod
+    async def stop_polling_shortcut(
+        message: aiogram.types.Message, dialog_manager: DialogManager
+    ):
+        if message.from_user is not None:
+            await save_user_to_data(user=message.from_user, dialog_manager=dialog_manager)
+        await dialog_manager.switch_to(VKBotStates.BEFORE_POLLING)
+        
 
     maybe_input = MessageInput(maybe_message)
 

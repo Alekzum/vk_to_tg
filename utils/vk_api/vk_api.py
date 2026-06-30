@@ -120,11 +120,13 @@ class VKApiMeta[MT = MessageMeta](metaclass=ABCMeta):
     @overload
     async def get_message(self, message_ids: int) -> MT | None: ...
     @overload
-    async def get_message(self, message_ids: Sequence[int]) -> Sequence[MT]: ...
+    async def get_message(
+        self, message_ids: Sequence[int]
+    ) -> Sequence[MT | None]: ...
     @abstractmethod
     async def get_message(
         self, message_ids: int | Sequence[int]
-    ) -> Sequence[MT] | MT | None: ...
+    ) -> Sequence[MT | None] | MT | None: ...
 
     @abstractmethod
     async def get_group(self, group_id: int) -> str: ...
@@ -166,8 +168,10 @@ class VKApi(VKApiMeta):
     async def get_dialog(
         self,
         peer_id: int,
-        dialog_type: Literal["chat", "user", "group"] | None = None,
+        dialog_type: Literal["chat", "user", "group", "email"] | None = None,
     ) -> str:
+        if dialog_type == "email":
+            dialog_type = "chat"
         return await self.cache.get_dialog(
             peer_id=peer_id, dialog_type=dialog_type
         )
@@ -181,10 +185,10 @@ class VKApi(VKApiMeta):
     @overload
     async def get_message(
         self, message_ids: Sequence[int]
-    ) -> list[classes.Message]: ...
+    ) -> list[classes.Message | None]: ...
     async def get_message(
         self, message_ids: int | Sequence[int]
-    ) -> list[classes.Message] | classes.Message | None:
+    ) -> list[classes.Message | None] | classes.Message | None:
         if isinstance(message_ids, int):
             return await self.cache.get_message(message_id=message_ids)
 

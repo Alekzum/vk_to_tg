@@ -3,12 +3,13 @@ import traceback
 from aiogram import Router, Bot, types
 from aiogram.filters import Command, StateFilter
 from aiogram.utils import formatting
-from aiogram_dialog import Dialog, Window, DialogManager, StartMode, ShowMode
+from aiogram_dialog import BgManagerFactory, Dialog, Window, DialogManager, StartMode, ShowMode
 from aiogram_dialog.widgets.common import BaseWidget
 from aiogram_dialog.widgets.text import Const
 from aiogram_dialog.widgets.kbd import Next, Start
 from aiogram_dialog.api.exceptions import NoContextError
 
+from bots.telegram_bot.handlers.handler_vk import start_polls, stop_polls
 from utils.my_logging import getLogger
 from utils.config import OWNER_ID
 
@@ -106,6 +107,17 @@ async def cmd_start(message: types.Message, dialog_manager: DialogManager):
 async def cancel_state(message: types.Message, dialog_manager: DialogManager):
     await message.delete()
     await dialog_manager.reset_stack()
+
+
+# Polling
+@rt.startup()
+async def startup(bot: Bot, dialog_bg_factory: BgManagerFactory):
+    await start_polls(bot, dialog_bg_factory)
+
+
+@rt.shutdown()
+async def shutdown(**kwargs):
+    await stop_polls(**kwargs)
 
 
 rt.include_router(common_dialog)

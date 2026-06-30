@@ -544,7 +544,7 @@ def get_pair_for_dict(event: Event) -> tuple[int, int] | None:
 
 
 def get_message_url(thing: Event | Message) -> str:
-    logger.debug(f"{thing=}")
+    # logger.debug(f"{thing=}")
     peer_id = thing.peer_id
     if isinstance(thing, Message):
         msg_id = thing.conversation_message_id

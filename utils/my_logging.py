@@ -1,5 +1,6 @@
 from typing import Iterable, MutableMapping
 from importlib import import_module
+import importlib.util  # lookup to1 rich
 import logging.handlers
 import logging
 import sys
@@ -7,6 +8,9 @@ import os
 
 import structlog
 import dotenv
+# required packages: structlog, dotenv
+# optional packages: rich (better exceptions render)
+# install them via `python -m pip install structlog dotenv rich``
 
 
 getLogger = get_logger = structlog.stdlib.get_logger
@@ -119,23 +123,33 @@ structlog.configure(
     cache_logger_on_first_use=True,
 )
 
+
+stream_processors = [
+    structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+    structlog.dev.ConsoleRenderer(),
+]
+
+rich = importlib.util.find_spec("rich")
+if not rich:
+    print(
+        "Package `rich` is not found, stream/console formatter will use usual ExceptionRenderer"
+    )
+    stream_processors.insert(0, structlog.processors.ExceptionRenderer())
+
+
 stream_formatter = structlog.stdlib.ProcessorFormatter(
-    processors=[
-        # structlog.processors.ExceptionRenderer(),
-        structlog.stdlib.ProcessorFormatter.remove_processors_meta,
-        structlog.dev.ConsoleRenderer(),
-    ],
+    processors=stream_processors,
 )
 
 file_formatter = structlog.stdlib.ProcessorFormatter(
     processors=[
-        # structlog.processors.ExceptionRenderer(
-        #     structlog.tracebacks.ExceptionDictTransformer(
-        #         locals_max_string=None,  # pyright: ignore[reportArgumentType]
-        #         locals_max_length=None,  # pyright: ignore[reportArgumentType]
-        #         suppress=(import_module("asyncio"),),
-        #     )
-        # ),
+        structlog.processors.ExceptionRenderer(
+            structlog.tracebacks.ExceptionDictTransformer(
+                locals_max_string=None,  # pyright: ignore[reportArgumentType]
+                locals_max_length=None,  # pyright: ignore[reportArgumentType]
+                suppress=(import_module("asyncio"),),
+            )
+        ),
         structlog.stdlib.ProcessorFormatter.remove_processors_meta,
         structlog.processors.JSONRenderer(
             ensure_ascii=False, indent=2, sort_keys=True
@@ -175,28 +189,29 @@ logger.info(
     is_loud=IS_LOUD,
 )
 
-MUTEDICT = {
-    "utils": logging.DEBUG,
-    "httpx": LOUD_WARNING,
-    "handlers": LEVEL_WARNING,
+MUTE_DICT = {
     "asyncio": LOUD_WARNING,
-    "aiosqlite": logging.INFO,
     "httpcore": LOUD_WARNING,
     "html": logging.DEBUG,
+    "urllib3": LOUD_WARNING,
+    "httpx": LOUD_WARNING,
+    "aiosqlite": logging.INFO,
     "pyrogram": logging.ERROR,
     "pyrogram.session": logging.WARNING,
     "pyrogram.crypto": logging.WARNING,
     "pyrogram.connection": logging.WARNING,
     "pyrogram.dispatcher": logging.WARNING,
+    "bots": logging.DEBUG,
+    "bots.vk_bot.my_async_functions": LOUD_INFO,
+    "bots.vk_bot.utils": LOUD_INFO,
+    "loud.utils": LOUD_INFO,
+    "utils": logging.DEBUG,
+    "handlers": LEVEL_WARNING,
     "utils.my_patches": LOUD_INFO,
     "utils.my_decorators": LOUD_INFO,
     "utils.config.my_types": LOUD_INFO,
     "utils.config.my_things": LOUD_INFO,
-    "urllib3": LOUD_WARNING,
-    "bots": logging.DEBUG,
-    "bots.vk_bot.my_async_functions": LOUD_INFO,
-    "bots.vk_bot.utils": LOUD_INFO,
 }
 
-for name, level in MUTEDICT.items():
+for name, level in MUTE_DICT.items():
     logging.getLogger(name).setLevel(level)

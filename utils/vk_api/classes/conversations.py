@@ -1,10 +1,12 @@
-from pydantic import BaseModel
 from typing import Literal, List, Optional
+import datetime
+from enum import IntEnum
+from pydantic import BaseModel
 
 
 class Peer(BaseModel):
     id: int
-    type: Literal["chat", "group", "user"]
+    type: Literal["chat", "group", "user", "email"]
     local_id: int
 
 
@@ -13,8 +15,21 @@ class SortId(BaseModel):
     minor_id: int
 
 
+class NotAllowedWriteReason(IntEnum):
+    BLOCKED = 18
+    USER_IN_BLACKLIST = 900
+    DISALLOWED_FROM_GROUPS = 901
+    DISALLOWED_BY_SETTINGS = 902
+    DISABLED_MESSAGES = 915
+    BLOCKED_MESSAGES = 916
+    NO_CHAT = 917
+    NO_EMAIL = 918
+    NO_ACCESS = 203
+    
+
 class CanWrite(BaseModel):
     allowed: bool
+    reason: Optional[NotAllowedWriteReason] = None
 
 
 class PinnedMessage(BaseModel):
@@ -31,6 +46,7 @@ class Photo(BaseModel):
     photo_50: str
     photo_100: str
     photo_200: str
+    photo_base: Optional[str] = None
     is_default_photo: bool
     is_default_call_photo: bool
 
@@ -51,12 +67,12 @@ class Acl(BaseModel):
 
 
 class ChatSettings(BaseModel):
-    title: str
-    state: str
     members_count: int
-    owner_id: int
+    title: str
     pinned_messages_count: int
+    state: Literal["in", "kicked", "left"]
     photo: Optional[Photo] = None
+    owner_id: int
     active_ids: List
     is_group_channel: bool
     acl: Acl
@@ -66,6 +82,12 @@ class ChatSettings(BaseModel):
     description: Optional[str] = None
     is_disappearing: Optional[bool] = None
     type_mask: Optional[int] = None
+
+
+class PushSettings(BaseModel):
+    disabled_until: Optional[datetime.datetime] = None
+    disabled_forever: bool = False
+    no_sound: bool = False
 
 
 class Action(BaseModel):
@@ -95,18 +117,22 @@ class CurrentKeyboard(BaseModel):
 
 class Conversation(BaseModel):
     peer: Peer
-    last_message_id: int
-    last_conversation_message_id: int
     in_read: int
     out_read: int
+    unread_count: int = 0
+    important: bool
+    unanswered: bool = False
+    push_settings: PushSettings
+    can_write: CanWrite
+    
+    last_message_id: int
+    last_conversation_message_id: int
     in_read_cmid: int
     out_read_cmid: int
     version: int
     is_marked_unread: bool
-    important: bool
-    can_write: CanWrite
-    can_send_money: bool
-    can_receive_money: bool
+    can_send_money: Optional[bool] = None
+    can_receive_money: Optional[bool] = None
     peer_flags: int
     chat_settings: Optional[ChatSettings] = None
     style: Optional[str] = None

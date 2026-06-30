@@ -4,7 +4,7 @@ from typing import overload, Any
 from dataclasses import dataclass
 from functools import partial
 
-from pyrogram import raw, types, enums
+from pyrogram import raw, types, enums, errors
 from pyrogram.client import Client
 
 from utils.config import Config, OWNER_ID
@@ -186,13 +186,20 @@ class MyTelegram:
         async def _edit_pinned_text(msg: types.Message):
             if msg.text == text:
                 return
-
-            return await self.edit_text(
-                msg_id=msg.id,
-                text=text,
-                reply_markup=reply_markup,
-                link_preview_index=link_preview_index,
-            )
+            try:
+                return await self.edit_text(
+                    msg_id=msg.id,
+                    text=text,
+                    reply_markup=reply_markup,
+                    link_preview_index=link_preview_index,
+                )
+            except errors.MessageNotModified:
+                logger.debug(
+                    "Pinned message contains same content", 
+                    chat_id=self.chat_id, 
+                    pinned_message_id=self.pinned_message_id
+                )
+                return
 
         if self.pinned_message_id != -1:
             msg = await self.tg.get_messages(
