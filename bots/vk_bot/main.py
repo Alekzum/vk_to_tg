@@ -8,6 +8,9 @@ from requests.exceptions import ConnectionError, Timeout
 from structlog import getLogger
 from vk_api.longpoll import Event, VkEventType
 
+from bots.interface import MyTelegram
+from bots.tg_utils import send_to_tg
+from bots.vk_utils import beautify_print
 from utils.config import OWNER_ID
 from utils.interface.user_settings import UserSettingsManager
 from utils.longpoll import (
@@ -19,9 +22,6 @@ from utils.longpoll import (
 from utils.vk_api import VKApi
 from utils.vk_api.raw import AsyncVkLongPoll
 
-from ..interface import MyTelegram
-from ..tg_utils import send_to_tg
-from ..vk_utils import beautify_print
 from . import handlers
 
 logger = getLogger(__name__)
@@ -155,7 +155,6 @@ async def handle_(event: Event, api: VKApi, tg_client: MyTelegram) -> bool:
     else:
         print_if_its_me(event)
         await handlers.on_other_event(event, api, tg_client)
-    print()
     return True
 
 
@@ -199,7 +198,7 @@ async def get_old_messages(
                     await save_longpoll_info(user_id, ts, pts, log=False)
                     continue
                 logger.debug("providing updated event", event_object=event)
-                to_new_event = event + [msg.date.timestamp(), msg.text]
+                to_new_event = [*event, msg.date.timestamp(), msg.text]
                 built_event = Event(to_new_event)
             else:
                 logger.debug("providing unchanged event", event_object=event)
@@ -255,7 +254,7 @@ async def get_old_messages(
 
 
 async def handle(event: Event, api: VKApi, tg_client: MyTelegram, _retries=5) -> bool:
-    """Uh... handle event and except ApiError
+    """Uh... handle event and except ApiError.
 
     Args:
         event (Event): just event
@@ -267,7 +266,7 @@ async def handle(event: Event, api: VKApi, tg_client: MyTelegram, _retries=5) ->
 
     """
 
-    async def handle_exception(ex: Exception):
+    async def handle_exception(ex: Exception) -> None:
         error_str = "".join(traceback.format_exception(ex))
 
         logger.error(error_str)
@@ -291,7 +290,7 @@ async def handle(event: Event, api: VKApi, tg_client: MyTelegram, _retries=5) ->
     #     return False
 
 
-async def main(user_id: int):
+async def main(user_id: int) -> None:
     temp_logger = getLogger(__name__, user_id=user_id)
     temp_logger.debug("Получение вк клиента и longpoll'а...")
 
@@ -406,7 +405,6 @@ async def main(user_id: int):
             private_trace = f"{user_id=}, traceback: {trace}"
 
             temp_logger.warning("Exception!", ex=ex)
-            print(private_trace)
             temp_logger.debug(private_trace, exc_info=True)
             await tg_client.send_text(public_trace)
             await send_to_tg(tg_client, text=private_trace, chat_id=OWNER_ID)

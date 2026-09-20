@@ -15,13 +15,13 @@ IGNORE_FILES = {
 logger = getLogger(__name__)
 
 
-def asyncio_exception_handler(loop: asyncio.AbstractEventLoop, context: dict[str, Any]):
+def asyncio_exception_handler(loop: asyncio.AbstractEventLoop, context: dict[str, Any]) -> None:
     # log exception
     logger.error(f"{context['exception']}!")
 
 
 # callback func called for all tasks
-def helper_done_callback(task: asyncio.Task[Any]):
+def helper_done_callback(task: asyncio.Task[Any]) -> None:
     try:
         # get any exception raised
         ex = task.exception()
@@ -45,7 +45,7 @@ def create_task_helper(coroutine: Coroutine[Any, Any, Any], **kwargs: Any):
     return task
 
 
-def handle_exception(ex: Exception):
+def handle_exception(ex: Exception) -> None:
     def format_key(k: Any) -> str | None | int | float | bool:
         return k if (k is None or isinstance(k, (str, int, float, bool))) else str(k)
 
@@ -70,12 +70,12 @@ def handle_exception(ex: Exception):
         "ensure_ascii": False,
         "indent": indent,
     }
-    for tb, line in traceback.walk_tb(trace):
+    for tb, _line in traceback.walk_tb(trace):
         if (
             any(i in tb.f_code.co_filename for i in IGNORE_FILES)
             and "--loud" not in sys.argv[1:]
         ):
-            info = "SKIPPED"
+            pass
         else:
             globals_ = format_dict(tb.f_globals)
             globals_ = json.dumps(globals_, **kwargs)
@@ -83,10 +83,8 @@ def handle_exception(ex: Exception):
             locals_ = format_dict(dict(tb.f_locals))
             locals_ = json.dumps(locals_, **kwargs)
 
-            info = f"\n- globals: {globals_}\n\n- locals: {locals_}\n\n"
         # elif tb.f_code.co_filename in IGNORE_FILES:
         # info = "IGNORED"
 
         # print(f"{type(tb.f_globals)=}, {type(tb.f_locals)=}")
         # print(f"{type(globals_)=}, {type(locals_)=}")
-        print(f"""at {tb.f_code.co_filename}, line {line} namespace is: {info}""")

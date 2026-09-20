@@ -87,14 +87,16 @@ class Reader:
     def read(self, count: int) -> str:
         result = self.string[self.position.chars : self.position.chars + count]
         if len(result) < count:
-            raise Error("read: End of string")
+            msg = "read: End of string"
+            raise Error(msg)
         self.position.advance(result)
         return result
 
     def read_regex(self, regex: Pattern[str]) -> Sequence[str]:
         match = regex.match(self.string, self.position.chars)
         if match is None:
-            raise Error("read_regex: Pattern not found")
+            msg = "read_regex: Pattern not found"
+            raise Error(msg)
         self.position.advance(self.string[match.start() : match.end()])
         return match.groups()
 

@@ -21,7 +21,8 @@ def log_wrap(
     func: Callable,
 ) -> Callable:
     if not callable(func):
-        raise ValueError(f"Excepted callable, not {type(func)}", func)
+        msg = f"Excepted callable, not {type(func)}"
+        raise ValueError(msg, func)
 
     def key_factory(args, kwargs):
         key_args = (args, kwargs)
@@ -101,7 +102,7 @@ class VKApiMeta[MT = MessageMeta](metaclass=ABCMeta):
     token: str
 
     @abstractmethod
-    def __init__(self, user_id: int):
+    def __init__(self, user_id: int) -> None:
         self.manager = UserSettingsManager(user_id)
         self.get_conversation = log_wrap(self.get_conversation)
         self.get_message = log_wrap(self.get_message)
@@ -119,10 +120,13 @@ class VKApiMeta[MT = MessageMeta](metaclass=ABCMeta):
     @overload
     async def get_message(self, message_ids: int) -> MT | None: ...
     @overload
-    async def get_message(self, message_ids: Sequence[int]) -> Sequence[MT | None]: ...
+    async def get_message(
+        self, message_ids: Sequence[int],
+    ) -> Sequence[MT | None]: ...
     @abstractmethod
     async def get_message(
-        self, message_ids: int | Sequence[int],
+        self,
+        message_ids: int | Sequence[int],
     ) -> Sequence[MT | None] | MT | None: ...
 
     @abstractmethod
@@ -143,10 +147,11 @@ class VKApi(VKApiMeta):
         self.token = ""
         self.cache = CacheMethods(self)
 
-    async def init(self):
+    async def init(self) -> None:
         token = await self.manager.token.get()
         if token is None:
-            raise RuntimeError("Didn't got access token")
+            msg = "Didn't got access token"
+            raise RuntimeError(msg)
         self.token = token
         self.api = AsyncVkApi(token=self.token)
 
@@ -169,7 +174,9 @@ class VKApi(VKApiMeta):
     ) -> str:
         if dialog_type == "email":
             dialog_type = "chat"
-        return await self.cache.get_dialog(peer_id=peer_id, dialog_type=dialog_type)
+        return await self.cache.get_dialog(
+            peer_id=peer_id, dialog_type=dialog_type,
+        )
         return await get_dialog_name(api=self, dialog_id=peer_id)
 
     async def get_conversation(self, peer_id: int) -> dict[str, Any] | int:
@@ -179,10 +186,12 @@ class VKApi(VKApiMeta):
     async def get_message(self, message_ids: int) -> classes.Message | None: ...
     @overload
     async def get_message(
-        self, message_ids: Sequence[int],
+        self,
+        message_ids: Sequence[int],
     ) -> list[classes.Message | None]: ...
     async def get_message(
-        self, message_ids: int | Sequence[int],
+        self,
+        message_ids: int | Sequence[int],
     ) -> list[classes.Message | None] | classes.Message | None:
         if isinstance(message_ids, int):
             return await self.cache.get_message(message_id=message_ids)
@@ -202,7 +211,8 @@ class VKApiBottle(VKApiMeta):
 
 async def get_dialog_name(api: VKApiMeta[Any], dialog_id: int) -> str:
     if not isinstance(dialog_id, int):
-        raise TypeError(f"Excepted integer, not {type(dialog_id)}!")
+        msg = f"Excepted integer, not {type(dialog_id)}!"
+        raise TypeError(msg)
     if dialog_id > 2000000000:
         return await api.get_chat(dialog_id)
     if dialog_id > 0:

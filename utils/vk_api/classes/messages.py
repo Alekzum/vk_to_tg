@@ -68,7 +68,8 @@ class BaseMessageActionWithPhoto(BaseMessageAction):
     @property
     def photo(self) -> Photo:
         if self.photo is None or not self.photo:
-            raise TypeError(f"Excepted photo, got {self.photo}!")
+            msg = f"Excepted photo, got {self.photo}!"
+            raise TypeError(msg)
         return Photo.model_validate(self.photo_)
 
 
@@ -117,8 +118,7 @@ class MessageAction_(BaseModel):
                 return None
         if self.type != MessageActionType.CHAT_INVITE_USER:
             return None
-        email = cast("str", self.email_)
-        return email
+        return cast("str", self.email_)
 
     @property
     def text(self):
@@ -126,9 +126,9 @@ class MessageAction_(BaseModel):
             MessageActionType.CHAT_CREATE,
             MessageActionType.CHAT_TITLE_UPDATE,
         }:
-            raise AttributeError("Unknown attribute")
-        text = cast("str", self.text_)
-        return text
+            msg = "Unknown attribute"
+            raise AttributeError(msg)
+        return cast("str", self.text_)
 
     @property
     def member_id(self) -> int | None:
@@ -139,8 +139,7 @@ class MessageAction_(BaseModel):
             MessageActionType.CHAT_UNPIN_MESSAGE,
         }:
             return None
-        member_id = cast("int", self.member_id_)
-        return member_id
+        return cast("int", self.member_id_)
 
 
 class BaseMessage(BaseModel):
@@ -149,7 +148,7 @@ class BaseMessage(BaseModel):
     conversation_message_id: int
     from_id: int
     forwarded_messages: list["ForwardMessage"] = Field(
-        alias="fwd_messages", default_factory=lambda: list(),
+        alias="fwd_messages", default_factory=list,
     )
     reply_message: Optional["ReplyMessage"] = None
 
@@ -176,7 +175,7 @@ class ReplyMessage(ForwardMessage):
         return self.inner_date + datetime.timedelta(hours=4)
 
     @property
-    def link(self):
+    def link(self) -> str:
         return f"https://web.vk.me/convo/{self.peer_id}?cmdif={self.conversation_message_id}"
 
 

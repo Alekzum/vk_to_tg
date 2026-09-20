@@ -1,3 +1,4 @@
+import contextlib
 from collections.abc import Iterator, MutableMapping, MutableSequence, Sequence
 from copy import deepcopy
 from fnmatch import fnmatchcase
@@ -25,8 +26,8 @@ def make_walkable(node) -> Iterator[tuple[PathSegment, Any]]:
         try:
             indices = range(len(node))
             # Convert all list indices to objects so negative indices are supported.
-            indices = map(lambda i: ListIndex(i, len(node)), indices)
-            return zip(indices, node)
+            indices = (ListIndex(i, len(node)) for i in indices)
+            return zip(indices, node, strict=False)
         except TypeError:
             # This can happen in cases where the node isn't leaf(node) == True,
             # but also isn't actually iterable. Instead of this being an error
@@ -35,8 +36,7 @@ def make_walkable(node) -> Iterator[tuple[PathSegment, Any]]:
 
 
 def leaf(thing):
-    """Return True if thing is a leaf, otherwise False.
-    """
+    """Return True if thing is a leaf, otherwise False."""
     leaves = (bytes, str, int, float, bool, type(None))
 
     return isinstance(thing, leaves)
@@ -63,26 +63,26 @@ def walk(obj, location=()):
         for k, v in make_walkable(obj):
             length = None
 
-            try:
+            with contextlib.suppress(TypeError):
                 length = len(k)
-            except TypeError:
-                pass
 
             if (
                 length is not None
                 and length == 0
                 and not options.ALLOW_EMPTY_STRING_KEYS
             ):
-                raise InvalidKeyName(
+                msg = (
                     "Empty string keys not allowed without "
                     "dpath.options.ALLOW_EMPTY_STRING_KEYS=True: "
-                    f"{location + (k,)}",
+                    f"{(*location, k)}"
                 )
-            yield (location + (k,)), v
+                raise InvalidKeyName(
+                    msg,
+                )
+            yield ((*location, k)), v
 
         for k, v in make_walkable(obj):
-            for found in walk(v, location + (k,)):
-                yield found
+            yield from walk(v, (*location, k))
 
 
 def get(obj, segments: Path):
@@ -93,7 +93,8 @@ def get(obj, segments: Path):
     current = obj
     for i, segment in enumerate(segments):
         if leaf(current):
-            raise PathNotFound(f"Path: {segments}[{i}]")
+            msg = f"Path: {segments}[{i}]"
+            raise PathNotFound(msg)
 
         if (
             isinstance(current, Sequence)
@@ -106,7 +107,7 @@ def get(obj, segments: Path):
     return current
 
 
-def has(obj, segments):
+def has(obj, segments) -> bool | None:
     """Return True if the path exists in the obj. Otherwise return False.
 
     has(obj, segments) -> bool
@@ -170,7 +171,7 @@ class Star:
 STAR = Star()
 
 
-def match(segments: Path, glob: Glob):
+def match(segments: Path, glob: Glob) -> bool:
     """Return True if the segments match the given glob, otherwise False.
 
     For the purposes of matching, integers are converted to their string
@@ -202,8 +203,9 @@ def match(segments: Path, glob: Glob):
         ss = glob.index("**")
 
         if "**" in glob[ss + 1 :]:
+            msg = f"Invalid glob. Only one '**' is permitted per glob: {glob}"
             raise InvalidGlob(
-                f"Invalid glob. Only one '**' is permitted per glob: {glob}",
+                msg,
             )
 
         # Convert '**' segment into multiple '*' segments such that the
@@ -222,15 +224,12 @@ def match(segments: Path, glob: Glob):
     # If we were successful in matching up the lengths, then we can
     # compare them using fnmatch.
     if path_len == len(ss_glob):
-        i = zip(segments, ss_glob)
+        i = zip(segments, ss_glob, strict=False)
         for s, g in i:
             # Match the stars we added to the glob to the type of the
             # segment itself.
             if g is STAR:
-                if isinstance(s, bytes):
-                    g = b"*"
-                else:
-                    g = "*"
+                g = b"*" if isinstance(s, bytes) else "*"
 
             try:
                 # If search path segment (s) is an int then assume currently evaluated index (g) might be a sequence
@@ -271,7 +270,7 @@ def extend(thing: MutableSequence, index: int, value=None):
         # Using this rather than the multiply notation in order to support a
         # wider variety of sequence like things.
         extra = (index + 1) - len(thing)
-        for i in range(extra):
+        for _i in range(extra):
             expansion += [value]
         thing.extend(expansion)
     except TypeError:
@@ -288,7 +287,7 @@ def _default_creator(
     segments: Sequence[PathSegment],
     i: int,
     hints: Sequence[tuple[PathSegment, type]] = (),
-):
+) -> None:
     """Create missing path components. If the segment is an int, then it will
     create a list. Otherwise a dictionary is created.
 
@@ -309,10 +308,7 @@ def _default_creator(
     else:
         # Peek at the next segment to determine if we should be
         # creating an array for it to access or dictionary.
-        if i + 1 < length:
-            segment_next = segments[i + 1]
-        else:
-            segment_next = None
+        segment_next = segments[i + 1] if i + 1 < length else None
 
         if isinstance(segment_next, int) or (
             isinstance(segment_next, str) and segment_next.isdecimal()
@@ -363,7 +359,8 @@ def set(
 
         current = current[segment]
         if i != length - 1 and leaf(current):
-            raise PathNotFound(f"Path: {segments}[{i}]")
+            msg = f"Path: {segments}[{i}]"
+            raise PathNotFound(msg)
 
     last_segment = segments[-1]
 
@@ -425,15 +422,14 @@ def view(obj: MutableMapping, glob: Glob):
     view(obj, glob) -> obj'
     """
 
-    def f(obj, pair, result):
+    def f(obj, pair, result) -> None:
         (segments, value) = pair
-        if match(segments, glob):
-            if not has(result, segments):
-                set(
-                    result,
-                    segments,
-                    deepcopy(value),
-                    hints=types(obj, segments),
-                )
+        if match(segments, glob) and not has(result, segments):
+            set(
+                result,
+                segments,
+                deepcopy(value),
+                hints=types(obj, segments),
+            )
 
     return fold(obj, f, type(obj)())

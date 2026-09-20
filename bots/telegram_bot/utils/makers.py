@@ -20,12 +20,11 @@ async def make_bot():
     # if bot_ is not None:
     #     return bot_
 
-    bot = Bot(
+    return Bot(
         token=(await Config(OWNER_ID).load_values())._BOT_TOKEN,
         default=DefaultBotProperties(parse_mode="html"),
     )
     # setattr(make_bot, "result", bot)
-    return bot
 
 
 def make_dispatcher():

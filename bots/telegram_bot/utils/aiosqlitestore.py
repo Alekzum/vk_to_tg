@@ -40,14 +40,14 @@ class AioSQLStorage(BaseStorage):
         self._db_path = db_path
         self._ser_m = serializing_method
 
-        if self._ser_m != "pickle" and self._ser_m != "json":
+        if self._ser_m not in {"pickle", "json"}:
             logger.warning(
                 "Unknown serializing method! A 'pickle' will be used.",
                 serializing_method=serializing_method,
             )
             self._ser_m = "pickle"
 
-    def _init_db(self, db_path):
+    def _init_db(self, db_path) -> None:
         with sqlite3.connect(db_path) as con:
             con.execute(
                 "CREATE TABLE IF NOT EXISTS fsm_data (key TEXT PRIMARY KEY, state TEXT, data TEXT)",
@@ -55,29 +55,25 @@ class AioSQLStorage(BaseStorage):
             con.commit()
 
     def _key(self, key: StorageKey) -> str:
-        """Create a key for every unique user, chat and bot
-        """
-        result_string = self.key_builder.build(key)
-        return result_string
+        """Create a key for every unique user, chat and bot."""
+        return self.key_builder.build(key)
 
     def _ser(self, obj: object) -> str | bytes | None:
-        """Serialize object
-        """
+        """Serialize object."""
         if self._ser_m == "json":
             return json.dumps(obj)
 
         return pickle.dumps(obj)
 
     def _dsr(self, obj) -> dict[str, Any]:
-        """Deserialize object
-        """
+        """Deserialize object."""
         if self._ser_m == "json":
             return json.loads(obj) or {}
 
         return pickle.loads(obj) or {}
 
     async def set_state(self, key: StorageKey, state: StateType = None) -> None:
-        """Set state for specified key
+        """Set state for specified key.
 
         :param key: storage key
         :param state: new state
@@ -94,7 +90,7 @@ class AioSQLStorage(BaseStorage):
             await con.commit()
 
     async def get_state(self, key: StorageKey) -> str | None:
-        """Get key state
+        """Get key state.
 
         :param key: storage key
         :return: current state
@@ -111,7 +107,7 @@ class AioSQLStorage(BaseStorage):
         return None
 
     async def set_data(self, key: StorageKey, data: Mapping[str, Any]) -> None:
-        """Write data (replace)
+        """Write data (replace).
 
         :param key: storage key
         :param data: new data
@@ -128,7 +124,7 @@ class AioSQLStorage(BaseStorage):
             await con.commit()
 
     async def get_data(self, key: StorageKey) -> dict[str, Any]:
-        """Get current data for key
+        """Get current data for key.
 
         :param key: storage key
         :return: current data
@@ -145,5 +141,4 @@ class AioSQLStorage(BaseStorage):
         return self._dsr(s_data[0])
 
     async def close(self) -> None:
-        """Close storage (database connection, file or etc.)
-        """
+        """Close storage (database connection, file or etc.)."""

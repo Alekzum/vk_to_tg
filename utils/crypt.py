@@ -1,3 +1,4 @@
+import contextlib
 import os
 
 from cryptography.fernet import Fernet
@@ -27,7 +28,8 @@ def get_bytes(string: str | bytes) -> bytes:
         return string
     if isinstance(string, str):
         return string.encode("utf-8")
-    raise TypeError(f"Unknown type {type(string)}!")
+    msg = f"Unknown type {type(string)}!"
+    raise TypeError(msg)
 
 
 def decrypt_string(string: str | bytes | None = None) -> str:
@@ -47,20 +49,12 @@ def encrypt_string(string: str) -> str:
 def test(string: str) -> None:
     result_decrypt: Exception | str
     result_encrypt: Exception | str
-    try:
-        result_decrypt = decrypt_string(string)
-    except Exception as ex:
-        result_decrypt = ex
+    with contextlib.suppress(Exception):
+        decrypt_string(string)
 
-    try:
-        result_encrypt = encrypt_string(string)
-    except Exception as ex:
-        result_encrypt = ex
+    with contextlib.suppress(Exception):
+        encrypt_string(string)
 
-    print(
-        f"decrypt: \n{result_decrypt} \n({type(result_decrypt)})\n\n"
-        f"encrypt: \n{result_encrypt} \n({type(result_encrypt)})",
-    )
 
 
 if __name__ == "__main__":

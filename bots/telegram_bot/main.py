@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import pathlib
 
 from .utils import get_bot
@@ -23,13 +24,11 @@ handlers_directory = pathlib.Path("bots/telegram_bot/handlers")
 #     return bot, dp
 
 
-async def main():
+async def main() -> None:
     bot, dp = await get_bot()
     await dp.start_polling(bot)
 
 
 if __name__ == "__main__":
-    try:
+    with contextlib.suppress(KeyboardInterrupt):
         asyncio.run(main())
-    except KeyboardInterrupt:
-        pass

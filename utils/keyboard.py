@@ -51,11 +51,12 @@ def convert_(to_fill: INPUT_KEYS, text: str, fill_value: str) -> InlineKeyboardB
                 text=text, switch_inline_query_current_chat=fill_value,
             )
         case _:
-            raise KeyError(f"Except one of {INPUT_KEYS.__args__}, not {to_fill!r}!")
+            msg = f"Except one of {INPUT_KEYS.__args__}, not {to_fill!r}!"
+            raise KeyError(msg)
 
 
 def make_button_url(text: str, url: str) -> InlineKeyboardMarkup:
-    """Make a single button with text and callback data"""
+    """Make a single button with text and callback data."""
     # return InlineKeyboardBuilder().button(text=text, url=url).as_markup()
     return InlineKeyboardMarkup(
         inline_keyboard=[[InlineKeyboardButton(text=text, url=url)]],
@@ -126,9 +127,10 @@ def convert(text: str, data: VALID_FIELD) -> InlineKeyboardButton:
     return convert_(data_[0], text, data_[1])
 
 
-def check_data(data: str):
+def check_data(data: str) -> None:
     if data not in INPUT_DATA_NAME:
-        raise ValueError(f"Excepted one of {INPUT_DATA_NAME}, not {data}!")
+        msg = f"Excepted one of {INPUT_DATA_NAME}, not {data}!"
+        raise ValueError(msg)
 
 
 def make_button_thing(text: str, data: VALID_FIELD) -> InlineKeyboardMarkup:
@@ -137,14 +139,14 @@ def make_button_thing(text: str, data: VALID_FIELD) -> InlineKeyboardMarkup:
     - callback
     - switch_inline_query
     - switch_inline_query_current_chat
-    - switch_inline_query_chosen_chat
+    - switch_inline_query_chosen_chat.
     """
     # return InlineKeyboardBuilder().button(text=text, **{x: y for (x, y) in getattr(data, "items", lambda: [data])()}).as_markup()
     return InlineKeyboardMarkup(inline_keyboard=[[convert(text, data)]])
 
 
 def make_row_thing(*items: INPUT_THING_FIELD) -> InlineKeyboardMarkup:
-    """Usage: `func(("text", ("field", "data")), ("text", ("field", "data")))`
+    """Usage: `func(("text", ("field", "data")), ("text", ("field", "data")))`.
 
     Valid thing fields:
     - url
@@ -166,7 +168,7 @@ def make_row_thing(*items: INPUT_THING_FIELD) -> InlineKeyboardMarkup:
 
 
 def make_column_thing(*items: INPUT_THING_FIELD) -> InlineKeyboardMarkup:
-    """Usage: `func(("text", ("field", "data")), ("text", ("field", "data")))`
+    """Usage: `func(("text", ("field", "data")), ("text", ("field", "data")))`.
 
     Valid thing fields:
     - url
@@ -188,7 +190,7 @@ def make_column_thing(*items: INPUT_THING_FIELD) -> InlineKeyboardMarkup:
 
 
 def make_keyboard_thing(*items: Sequence[INPUT_THING_FIELD]) -> InlineKeyboardMarkup:
-    """Usage: `func([("text", ("field", "data")), ("text", ("field", "data"))], [("text", ("field", "data"))])`
+    """Usage: `func([("text", ("field", "data")), ("text", ("field", "data"))], [("text", ("field", "data"))])`.
 
     Valid thing fields:
     - url
@@ -216,8 +218,9 @@ def parse_field(item: VALID_FIELD) -> tuple[INPUT_KEYS, str]:
     if isinstance(item, tuple):
         return cast("tuple[INPUT_KEYS, str]", item)
     if isinstance(item, dict):
-        return cast("tuple[INPUT_KEYS, str]", list(item.items())[0])
-    raise TypeError(f"Excepted tuple or dict, not {type(item)}")
+        return cast("tuple[INPUT_KEYS, str]", next(iter(item.items())))
+    msg = f"Excepted tuple or dict, not {type(item)}"
+    raise TypeError(msg)
 
 
 EMPTY_BUTTON = make_button("Тут ничего нет", "Ты думал тут что-то будет?")

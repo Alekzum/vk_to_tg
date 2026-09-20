@@ -67,7 +67,7 @@ class DotEnv:
             yield io.StringIO("")
 
     def dict(self) -> dict[str, str | None]:
-        """Return dotenv as dict"""
+        """Return dotenv as dict."""
         if self._dict:
             return self._dict
 
@@ -89,8 +89,7 @@ class DotEnv:
                     yield mapping.key, mapping.value
 
     def set_as_environment_variables(self) -> bool:
-        """Load the current dotenv as system environment variable.
-        """
+        """Load the current dotenv as system environment variable."""
         if not self.dict():
             return False
 
@@ -157,13 +156,14 @@ def set_key(
     export: bool = False,
     encoding: str | None = "utf-8",
 ) -> tuple[bool | None, str, str]:
-    """Adds or Updates a key/value to the given .env
+    """Adds or Updates a key/value to the given .env.
 
     If the .env path given doesn't exist, fails instead of risking creating
     an orphan .env somewhere in the filesystem
     """
     if quote_mode not in ("always", "auto", "never"):
-        raise ValueError(f"Unknown quote_mode: {quote_mode}")
+        msg = f"Unknown quote_mode: {quote_mode}"
+        raise ValueError(msg)
 
     quote = quote_mode == "always" or (
         quote_mode == "auto" and not value_to_set.isalnum()
@@ -254,10 +254,10 @@ def resolve_variables(
 
 
 def _walk_to_root(path: str) -> Iterator[str]:
-    """Yield directories starting from the given directory up to the root
-    """
+    """Yield directories starting from the given directory up to the root."""
     if not os.path.exists(path):
-        raise OSError("Starting path not found")
+        msg = "Starting path not found"
+        raise OSError(msg)
 
     if os.path.isfile(path):
         path = os.path.dirname(path)
@@ -275,13 +275,13 @@ def find_dotenv(
     raise_error_if_not_found: bool = False,
     usecwd: bool = False,
 ) -> str:
-    """Search in increasingly higher folders for the given file
+    """Search in increasingly higher folders for the given file.
 
     Returns path to the file if found, or an empty string otherwise
     """
 
-    def _is_interactive():
-        """Decide whether this is running in a REPL or IPython notebook"""
+    def _is_interactive() -> bool:
+        """Decide whether this is running in a REPL or IPython notebook."""
         try:
             main = __import__("__main__", None, None, fromlist=["__file__"])
         except ModuleNotFoundError:
@@ -310,7 +310,8 @@ def find_dotenv(
             return check_path
 
     if raise_error_if_not_found:
-        raise OSError("File not found")
+        msg = "File not found"
+        raise OSError(msg)
 
     return ""
 

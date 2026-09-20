@@ -1,4 +1,5 @@
 import traceback
+from typing import NoReturn
 
 from aiogram import Bot, Router, types
 from aiogram.filters import Command, StateFilter
@@ -18,18 +19,14 @@ from aiogram_dialog.widgets.text import Const
 from structlog import getLogger
 
 from bots.telegram_bot.handlers.handler_vk import start_polls, stop_polls
-from utils.config import OWNER_ID
-
-from ..utils import (
-    save_user_to_data_on_click,
-    send_message_in_chunks,
-)
-from ..utils.fsm_states import (
+from bots.telegram_bot.utils import save_user_to_data_on_click, send_message_in_chunks
+from bots.telegram_bot.utils.fsm_states import (
     TGCommonStates,
     TGEchoStates,
     TGSettingStates,
     VKBotStates,
 )
+from utils.config import OWNER_ID
 
 logger = getLogger(__name__)
 rt = Router(name=__name__)
@@ -37,7 +34,7 @@ rt = Router(name=__name__)
 
 async def echo_action(
     message: types.Message, _: BaseWidget, dialog_manager: DialogManager,
-):
+) -> None:
     dialog_manager.show_mode = ShowMode.EDIT
     await message.copy_to(message.chat.id)
 
@@ -86,8 +83,8 @@ common_dialog = Dialog(
 
 
 @rt.error()
-async def error_handler(error: types.ErrorEvent, bot: Bot):
-    logger.critical("Critical error caused by %s", error.exception, exc_info=True)
+async def error_handler(error: types.ErrorEvent, bot: Bot) -> NoReturn:
+    logger.critical("Critical error caused by %s", error.exception)
 
     error_str = "".join(traceback.format_exception(error.exception, limit=3))
     await send_message_in_chunks(bot, OWNER_ID, error_str)
@@ -95,7 +92,7 @@ async def error_handler(error: types.ErrorEvent, bot: Bot):
 
 
 @rt.message(StateFilter(None), Command("start"))
-async def cmd_start(message: types.Message, dialog_manager: DialogManager):
+async def cmd_start(message: types.Message, dialog_manager: DialogManager) -> None:
     await message.delete()
     try:
         dialog_manager.current_context()
@@ -108,19 +105,19 @@ async def cmd_start(message: types.Message, dialog_manager: DialogManager):
 
 
 @rt.message(~StateFilter(None), Command("cancel"))
-async def cancel_state(message: types.Message, dialog_manager: DialogManager):
+async def cancel_state(message: types.Message, dialog_manager: DialogManager) -> None:
     await message.delete()
     await dialog_manager.reset_stack()
 
 
 # Polling
 @rt.startup()
-async def startup(bot: Bot, dialog_bg_factory: BgManagerFactory):
+async def startup(bot: Bot, dialog_bg_factory: BgManagerFactory) -> None:
     await start_polls(bot, dialog_bg_factory)
 
 
 @rt.shutdown()
-async def shutdown(**kwargs):
+async def shutdown(**kwargs) -> None:
     await stop_polls(**kwargs)
 
 

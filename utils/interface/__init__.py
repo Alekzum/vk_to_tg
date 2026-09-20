@@ -5,6 +5,6 @@ async def get_users() -> list[user_settings.UserInfo]:
     return await user_settings.UserSettingsManager.UserManager.get_all()
 
 
-async def init_db():
+async def init_db() -> None:
     await vk_interface.init_db()
     await user_settings.init_db()

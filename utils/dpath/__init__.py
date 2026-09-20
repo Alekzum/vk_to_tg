@@ -90,7 +90,7 @@ def delete(
     """
     globlist = _split_path(glob, separator)
 
-    def f(obj, pair, counter):
+    def f(obj, pair, counter) -> None:
         (path_segments, value) = pair
 
         # Skip segments if they no longer exist in obj.
@@ -134,7 +134,8 @@ def delete(
 
     [deleted] = segments.foldm(obj, f, [0])
     if not deleted:
-        raise PathNotFound(f"Could not find {glob} to delete it")
+        msg = f"Could not find {glob} to delete it"
+        raise PathNotFound(msg)
 
     return deleted
 
@@ -151,7 +152,7 @@ def set(
     """
     globlist = _split_path(glob, separator)
 
-    def f(obj, pair, counter):
+    def f(obj, pair, counter) -> None:
         (path_segments, found) = pair
 
         # Skip segments if they no longer exist in obj.
@@ -188,13 +189,14 @@ def get(
 
     globlist = _split_path(glob, separator)
 
-    def f(_, pair, results):
+    def f(_, pair, results) -> bool | None:
         (path_segments, found) = pair
 
         if segments.match(path_segments, globlist):
             results.append(found)
         if len(results) > 1:
             return False
+        return None
 
     results = segments.fold(obj, f, [])
 
@@ -204,7 +206,8 @@ def get(
 
         raise KeyError(glob)
     if len(results) > 1:
-        raise ValueError(f"dpath.get() globs must match only one leaf: {glob}")
+        msg = f"dpath.get() globs must match only one leaf: {glob}"
+        raise ValueError(msg)
 
     return results[0]
 
@@ -262,7 +265,7 @@ def search(
 
         return yielder()
 
-    def f(obj, pair, result):
+    def f(obj, pair, result) -> None:
         (path, found) = pair
 
         if keeper(path, found):
@@ -309,25 +312,25 @@ def merge(
     """
     filtered_src = search(src, "**", afilter=afilter, separator="/")
 
-    def are_both_mutable(o1, o2):
+    def are_both_mutable(o1, o2) -> bool:
         mapP = isinstance(o1, MutableMapping) and isinstance(o2, MutableMapping)
         seqP = isinstance(o1, MutableSequence) and isinstance(o2, MutableSequence)
 
-        if mapP or seqP:
-            return True
+        return bool(mapP or seqP)
 
-        return False
-
-    def merger(dst, src, _segments=()):
+    def merger(dst, src, _segments=()) -> None:
         for key, found in segments.make_walkable(src):
             # Our current path in the source.
-            current_path = _segments + (key,)
+            current_path = (*_segments, key)
 
             if len(key) == 0 and not options.ALLOW_EMPTY_STRING_KEYS:
-                raise InvalidKeyName(
+                msg = (
                     "Empty string keys not allowed without "
                     "dpath.options.ALLOW_EMPTY_STRING_KEYS=True: "
-                    f"{current_path}",
+                    f"{current_path}"
+                )
+                raise InvalidKeyName(
+                    msg,
                 )
 
             # Validate src and dst types match.
@@ -338,8 +341,9 @@ def merge(
                     ft = type(found)
                     if tt != ft:
                         path = separator.join(current_path)
+                        msg = f"Cannot merge objects of type {tt} and {ft} at {path}"
                         raise TypeError(
-                            f"Cannot merge objects of type {tt} and {ft} at {path}",
+                            msg,
                         )
 
             # Path not present in destination, create it.

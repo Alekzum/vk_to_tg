@@ -22,7 +22,7 @@ _DB_PATH = str(pathlib.Path(*DB_PATH))
 logger = getLogger(__name__)
 
 
-async def init_db():
+async def init_db() -> None:
     async with aiosqlite.connect(_DB_PATH) as con:
         cur = await con.cursor()
         await cur.execute(
@@ -45,7 +45,7 @@ async def add_pair(
     vk_peer_id: int,
     is_sferum: bool = False,
     is_read: bool = False,
-):
+) -> None:
     async with aiosqlite.connect(_DB_PATH) as con:
         cur = await con.cursor()
         await cur.execute(
@@ -118,8 +118,7 @@ async def get_message_by_vk_id(tg_chat_id: int, vk_msg_id: int) -> MyPair | None
             (tg_chat_id, vk_msg_id),
         )
         result = await cur.fetchone()  # : list[tuple[int, int]]
-    to_return = MyPair(*result) if result else None
-    return to_return
+    return MyPair(*result) if result else None
 
 
 async def mark_vk_msg_as_read(tg_chat_id: int, vk_msg_id: int) -> None:
@@ -149,7 +148,7 @@ async def get_last_vk_id(tg_chat_id: int) -> None | int:
 
 
 async def get_all_ids(tg_chat_id: int) -> Generator[MyPair]:
-    """Get all *telegram* messages in chat
+    """Get all *telegram* messages in chat.
 
     Args:
         tg_chat_id (int):
@@ -165,5 +164,4 @@ async def get_all_ids(tg_chat_id: int) -> Generator[MyPair]:
             (tg_chat_id,),
         )
         result = await cur.fetchall()  # : list[tuple[int, int]]
-    gen = (MyPair(*p) for p in result)
-    return gen
+    return (MyPair(*p) for p in result)

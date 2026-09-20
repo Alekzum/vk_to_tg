@@ -84,7 +84,7 @@ def remove_from_callsite_processor(blacklist: Iterable[str] = ()):
     return inner
 
 
-def setup_loggers(ignore_stacks: list[str] | None = None):
+def setup_loggers(ignore_stacks: list[str] | None = None) -> None:
     structlog.configure(
         processors=[
             structlog.stdlib.filter_by_level,

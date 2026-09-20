@@ -8,9 +8,12 @@ class ListIndex(int):
 
     def __new__(cls, value: int, list_length: int, *args, **kwargs):
         if value >= list_length:
-            raise TypeError(
+            msg = (
                 f"Tried to initiate a {cls.__name__} with a value ({value}) "
-                f"greater than the provided max value ({list_length})",
+                f"greater than the provided max value ({list_length})"
+            )
+            raise TypeError(
+                msg,
             )
 
         obj = super().__new__(cls, value)
@@ -25,10 +28,10 @@ class ListIndex(int):
         # Based on how Python sequences handle negative indices as described in footnote (3) of https://docs.python.org/3/library/stdtypes.html#common-sequence-operations
         return other == int(self) or self.list_length + other == int(self)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"<{self.__class__.__name__} {int(self)}/{self.list_length}>"
 
-    def __str__(self):
+    def __str__(self) -> str:
         return str(int(self))
 
 

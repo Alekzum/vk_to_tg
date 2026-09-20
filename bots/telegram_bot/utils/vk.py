@@ -13,12 +13,11 @@ from utils.vk_api.raw import VkApiMethod
 async def get_vk_api(user_id: int) -> VkApiMethod:
     vk = AsyncVkApi(token=(await Config(user_id).load_values())._ACCESS_TOKEN)
     await vk.auth(reauth=True, token_only=True)
-    api = vk.get_api()
-    return api
+    return vk.get_api()
 
 
 async def upload_photo(tg_user_id: int, photo: str | BytesIO) -> str:
-    """Upload photo to VK and return photo's ID in format photo_{owner_id}_{photo_id}
+    """Upload photo to VK and return photo's ID in format photo_{owner_id}_{photo_id}.
 
     Args:
         user_id (int): photo's owner
@@ -39,5 +38,4 @@ async def upload_photo(tg_user_id: int, photo: str | BytesIO) -> str:
     photo_ = photos[0] if photos else None
     if photo_ is None:
         raise RuntimeError
-    result = "photo{}_{}".format(photo_["owner_id"], photo_["id"])
-    return result
+    return "photo{}_{}".format(photo_["owner_id"], photo_["id"])

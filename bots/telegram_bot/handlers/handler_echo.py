@@ -8,13 +8,13 @@ from aiogram_dialog.widgets.kbd import Back, Cancel, Next, Row
 from aiogram_dialog.widgets.text import Const
 from structlog import getLogger
 
-from ..utils.fsm_states import TGEchoStates, VKBotStates
+from bots.telegram_bot.utils.fsm_states import TGEchoStates, VKBotStates
 
 logger = getLogger(__name__)
 rt = Router(name=__name__)
 
 
-async def echo_action(msg: Message, _, dialog_manager: DialogManager):
+async def echo_action(msg: Message, _, dialog_manager: DialogManager) -> None:
     dialog_manager.show_mode = ShowMode.NO_UPDATE
     await msg.copy_to(
         msg.chat.id,
@@ -46,7 +46,7 @@ common_dialog = Dialog(
 
 
 @rt.message(StateFilter(None), Command("echo"))
-async def cmd_start(_: Message, dialog_manager: DialogManager):
+async def cmd_start(_: Message, dialog_manager: DialogManager) -> None:
     try:
         dialog_manager.current_context()
     except NoContextError:

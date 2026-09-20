@@ -1,6 +1,6 @@
 import asyncio
 import sys
-from typing import Any
+from typing import Any, NoReturn
 
 from my_logging import IS_LOUD, setup_loggers
 from structlog import getLogger
@@ -13,7 +13,7 @@ from utils.my_wraps import wrap_loggers
 from utils.vk_api.cache import Caches
 
 
-async def checker(*tasks: asyncio.Task[Any]):
+async def checker(*tasks: asyncio.Task[Any]) -> NoReturn:
     while True:
         for task in tasks:
             if not task.done():
@@ -25,7 +25,7 @@ async def checker(*tasks: asyncio.Task[Any]):
         await asyncio.sleep(1)
 
 
-async def main():
+async def main() -> None:
     wrap_loggers()
     load_caches()
     cache = Caches.load_cache()
@@ -40,7 +40,7 @@ async def main():
     via_vkbottle = "--vkbottle" in sys_args
     run_only_vk = (not only_telegram) and (is_test or is_vk)
 
-    async def run():
+    async def run() -> None:
         if run_only_vk and via_vkbottle:
             logger.info("Стартует только ВК бот (через vkbottle)")
             # await vk_bottle_main(OWNER_ID)

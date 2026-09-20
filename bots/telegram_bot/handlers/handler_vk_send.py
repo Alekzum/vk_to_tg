@@ -21,21 +21,21 @@ from aiogram_dialog.widgets.kbd import (
 from aiogram_dialog.widgets.text import Const, Format, Multi
 from structlog import getLogger
 
+from bots.telegram_bot.utils import load_user_from_data
+from bots.telegram_bot.utils.fsm_states import VKBotStates
+from bots.telegram_bot.utils.vk import upload_photo
+from bots.vk_utils import parse_message
 from utils.vk_api import CacheMethods, VKApi, get_vk_api
 from utils.vk_api.classes import Message as VkMessage
 from utils.vk_api.classes.get_conversations import GetConversations
 
-from ...vk_utils import parse_message
-from ..utils import load_user_from_data
-from ..utils.fsm_states import VKBotStates
-from ..utils.vk import upload_photo
 from .handler_vk import CHATS_PAGE_LEN, HandlerVKThings
 
 logger = getLogger(__name__)
 rt = Router(name=__name__)
 
 
-async def get_start_data(event: ChatEvent, dialog_manager: DialogManager):
+async def get_start_data(event: ChatEvent, dialog_manager: DialogManager) -> None:
     start_data = dialog_manager.start_data
     if not isinstance(start_data, dict):
         logger.warning("Start data invalid!", start_data_type=type(start_data))
@@ -61,7 +61,8 @@ async def on_send_message(dialog_manager: DialogManager, **kwargs) -> dict[str, 
 
     reply_message = dialog_manager.dialog_data.get("msg_to", None)
     if not reply_message and not chat_name:
-        raise ValueError("Didn't found chat name!")
+        msg = "Didn't found chat name!"
+        raise ValueError(msg)
     if not reply_message:
         return result
 
@@ -171,7 +172,7 @@ async def send_confirm(
 # Decline answer
 async def send_cancel(
     callback: CallbackQuery, button: Button, dialog_manager: DialogManager,
-):
+) -> None:
     clear_reply_data(dialog_manager)
     await callback.answer("Ладно")
 
@@ -182,7 +183,7 @@ async def on_chat_selected(
     widget: Any,
     dialog_manager: DialogManager,
     item_id: int,
-):
+) -> None:
     user_id = callback.from_user.id
     # logger.debug("selected chat", user_id=user_id, item_id=item_id)
     chats_list = dialog_manager.dialog_data["vk_chat_list_data"]
@@ -210,7 +211,7 @@ async def async_parse_chats(
     offset: int,
     count: int = CHATS_PAGE_LEN,
 ) -> list[tuple[int, str, int]]:
-    """List of (chat_index, chat_name, chat_peer_id)"""
+    """List of (chat_index, chat_name, chat_peer_id)."""
     # we get only CHATS_PAGE_LEN chat with offset current_page*CHATS_PAGE_LEN
     peers_to_find: list[tuple[str, int]] = []
     async with asyncio.TaskGroup() as group:
@@ -249,7 +250,7 @@ async def parse_chats(
     offset: int,
     count: int = CHATS_PAGE_LEN,
 ) -> list[tuple[int, str, int]]:
-    """List of (chat_index, chat_name, chat_peer_id)"""
+    """List of (chat_index, chat_name, chat_peer_id)."""
     # we get only CHATS_PAGE_LEN chat with offset current_page*CHATS_PAGE_LEN
     raw_peers = [chat.conversation.peer.id for chat in raw_chats.response.items]
     peers_to_find: list[tuple[str, int]] = [
@@ -274,7 +275,7 @@ async def parse_chats(
 async def chats_getter(
     dialog_manager: DialogManager, **data,
 ) -> dict[str, list[tuple[int, str, int]]]:
-    """{"chats": (chat_index, chat_name, chat_peer_id)}"""
+    """{"chats": (chat_index, chat_name, chat_peer_id)}."""
     user = await load_user_from_data(dialog_manager)
 
     offset = dialog_manager.dialog_data.get("vk_chat_list_offset", 0)
@@ -317,12 +318,12 @@ async def chats_getter(
 
 async def on_page_changed(
     event: ChatEvent, widget: ManagedScroll, dialog_manager: DialogManager,
-):
+) -> None:
     page = await widget.get_page()
     dialog_manager.dialog_data["vk_chat_list_offset"] = page * CHATS_PAGE_LEN
 
 
-def clear_reply_data(dialog_manager: DialogManager):
+def clear_reply_data(dialog_manager: DialogManager) -> None:
     for key in [
         "msg_act",
         "msg_type",

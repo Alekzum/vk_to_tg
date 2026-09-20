@@ -37,7 +37,7 @@ def repeat_until_complete(func):
 x = 0
 
 
-def test_repeat():
+def test_repeat() -> None:
     def test_lambda():
         return (
             globals().update({"x": logger.debug('increment "x"') or globals()["x"] + 1})

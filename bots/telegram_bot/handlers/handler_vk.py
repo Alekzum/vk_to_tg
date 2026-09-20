@@ -1,9 +1,8 @@
 import asyncio
 import html
 import re
-from collections.abc import Callable
 from contextlib import suppress
-from typing import Any, TypeIs, cast
+from typing import TYPE_CHECKING, Any, TypeIs, cast
 
 import aiogram
 from aiogram import Bot, F, Router, exceptions
@@ -25,10 +24,12 @@ from aiogram_dialog.widgets.kbd import (
     Row,
 )
 from aiogram_dialog.widgets.text import Const, Format, Multi
-from pyrogram import types
 from structlog import getLogger
 
+from bots.interface import MyTelegram
+from bots.telegram_bot.utils import load_user_from_data, save_user_to_data_on_click
 from bots.telegram_bot.utils.dialogs import save_user_to_data
+from bots.telegram_bot.utils.fsm_states import TGCommonStates, VKBotStates
 from bots.vk_bot.main import main
 from utils.config import Config
 from utils.exceptions import create_task_helper
@@ -36,12 +37,10 @@ from utils.interface import get_users, vk_interface
 from utils.interface.user_settings import UserSettingsManager
 from utils.vk_api import get_vk_api
 
-from ...interface import MyTelegram
-from ..utils import (
-    load_user_from_data,
-    save_user_to_data_on_click,
-)
-from ..utils.fsm_states import TGCommonStates, VKBotStates
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from pyrogram import types
 
 logger = getLogger(__name__)
 rt = Router(name=__name__)
@@ -61,10 +60,8 @@ CHATS_PAGE_LEN = 6
 @rt.callback_query(F.data.startswith("read") & F.data.split(":")[1:].as_("data"))
 async def read_message(callback_query: CallbackQuery, data: list[str]) -> Any:
     async def answer(text: str) -> Message | None:
-        try:
+        with suppress(exceptions.TelegramBadRequest):
             await callback_query.answer(text)
-        except exceptions.TelegramBadRequest:
-            pass
         if callback_query.message:
             return await callback_query.message.answer(
                 text,
@@ -123,6 +120,7 @@ async def read_message(callback_query: CallbackQuery, data: list[str]) -> Any:
         await callback_query.message.edit_reply_markup()
     if msg:
         await msg.delete()
+    return None
 
 
 # region start_polls
@@ -156,7 +154,7 @@ async def prepare_done_callback(user_id: int, bg_manager: BaseDialogManager):
         else:
             ex = future.exception()
 
-        async def inner(ex: BaseException | None = None):
+        async def inner(ex: BaseException | None = None) -> None:
             if not is_exception(ex):
                 await UserSettingsManager(user_id).state.set(False)
                 await tg.send_text("Получение сообщений благополучно завершено")
@@ -179,7 +177,7 @@ async def prepare_done_callback(user_id: int, bg_manager: BaseDialogManager):
 
 # Polling
 # @rt.startup()
-async def start_polls(bot: Bot, dialog_bg_factory: BgManagerFactory):
+async def start_polls(bot: Bot, dialog_bg_factory: BgManagerFactory) -> None:
     users = await get_users()
     for user in users:
         bg_manager = dialog_bg_factory.bg(bot, user_id=user.tg_id, chat_id=user.tg_id)
@@ -189,8 +187,8 @@ async def start_polls(bot: Bot, dialog_bg_factory: BgManagerFactory):
             await run_task(bot=bot, user_id=user.tg_id, bg_manager=bg_manager)
 
 
-async def run_task(bot: Bot, user_id: int, bg_manager: BaseDialogManager):
-    """Run user's VK fetcher. User's polling state should be False to run
+async def run_task(bot: Bot, user_id: int, bg_manager: BaseDialogManager) -> None:
+    """Run user's VK fetcher. User's polling state should be False to run.
 
     Args:
         bot (Bot): Telegram bot
@@ -227,7 +225,7 @@ async def run_task(bot: Bot, user_id: int, bg_manager: BaseDialogManager):
 
 # region stop_polls
 # @rt.shutdown()
-async def stop_polls(**kwargs):
+async def stop_polls(**kwargs) -> None:
     logger.debug("checking on shutdown", kwargs=kwargs, len_tasks=len(tasks))
     if not tasks:
         return
@@ -249,7 +247,7 @@ class HandlerVKThings:
     @staticmethod
     async def maybe_message(
         message: Message, widget: MessageInput, dialog_manager: DialogManager,
-    ):
+    ) -> None:
         if not (usr := message.from_user):
             await message.answer("Неизвестный пользователь")
             return
@@ -385,14 +383,14 @@ class HandlerVKThings:
     @staticmethod
     async def start_polling_shortcut(
         message: aiogram.types.Message, dialog_manager: DialogManager,
-    ):
+    ) -> None:
         await dialog_manager.start(VKBotStates.POLLING)
 
     @rt.message(Command("stop_polling"))
     @staticmethod
     async def stop_polling_shortcut(
         message: aiogram.types.Message, dialog_manager: DialogManager,
-    ):
+    ) -> None:
         if message.from_user is not None:
             await save_user_to_data(
                 user=message.from_user, dialog_manager=dialog_manager,

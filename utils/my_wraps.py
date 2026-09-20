@@ -13,7 +13,7 @@ def try_import(module):
         return None
 
 
-def wrap_loggers():
+def wrap_loggers() -> None:
     for pair in (
         ("aiogram",),
         ("pyrogram",),
@@ -35,12 +35,11 @@ def wrap_loggers():
 
 def wrap_loggers_module(
     module_name: str, relative_to: Path = Path(pip.__file__).parent.parent,
-):
+) -> None:
     module = try_import(module_name)
     if module is None:
         logger.error(
             f"Didn't found module {module_name}",
-            exc_info=True,
         )
         return
 

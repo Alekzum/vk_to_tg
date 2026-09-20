@@ -11,7 +11,7 @@ async def send_to_tg(
     text: str,
     chat_id: int | None = None,
     block_size=4000,
-):
+) -> None:
     logger.debug(f"{text}")
     chat_id = chat_id or tg_client.chat_id
 

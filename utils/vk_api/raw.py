@@ -1,5 +1,5 @@
 """:authors: python273
-:license: Apache License, Version 2.0, see LICENSE file
+:license: Apache License, Version 2.0, see LICENSE file.
 
 :copyright: (c) 2019 python273
 """
@@ -12,7 +12,7 @@ import time
 import urllib.parse
 from collections import defaultdict
 from hashlib import md5
-from typing import Any
+from typing import Any, NoReturn
 
 import httpx
 import jconfig
@@ -48,7 +48,7 @@ DEFAULT_USER_SCOPE = sum(VkUserPermissions)
 logger = getLogger(__name__)
 
 
-def get_unknown_exc_str(s):
+def get_unknown_exc_str(s) -> str:
     return (
         f"Unknown error ({s}). Please send a bugreport to GitHub: "
         "https://github.com/python273/vk_api/issues"
@@ -117,7 +117,7 @@ class AsyncVkApi:
         client_secret=None,
         session=None,
         async_session=None,
-    ):
+    ) -> None:
         self.login = login
         self.password = password
 
@@ -158,8 +158,8 @@ class AsyncVkApi:
             or self.http.cookies.get("remixsid6", domain=".vk.ru")
         )
 
-    async def auth(self, reauth=False, token_only=False):
-        """Аутентификация
+    async def auth(self, reauth=False, token_only=False) -> None:
+        """Аутентификация.
 
         :param reauth: Позволяет переавторизоваться, игнорируя сохраненные
             куки и токен
@@ -181,7 +181,8 @@ class AsyncVkApi:
             token_only=True
         """
         if not self.login:
-            raise exceptions.LoginRequired("Login is required to auth")
+            msg = "Login is required to auth"
+            raise exceptions.LoginRequired(msg)
 
         self.logger.info(f"Auth with login: {self.login}")
 
@@ -198,7 +199,7 @@ class AsyncVkApi:
         else:
             await self._auth_cookies(reauth=reauth)
 
-    async def _auth_cookies(self, reauth=False):
+    async def _auth_cookies(self, reauth=False) -> None:
         if reauth:
             self.logger.info("Auth forced")
 
@@ -224,7 +225,7 @@ class AsyncVkApi:
         else:
             self.logger.info("access_token from config is valid")
 
-    async def _auth_token(self, reauth=False):
+    async def _auth_token(self, reauth=False) -> None:
         if not reauth and await self._check_token():
             self.logger.info("access_token from config is valid")
             return
@@ -241,7 +242,7 @@ class AsyncVkApi:
             await self._api_login()
 
     async def _vk_login(self, captcha_sid=None, captcha_key=None):
-        """Авторизация ВКонтакте с получением cookies remixsid
+        """Авторизация ВКонтакте с получением cookies remixsid.
 
         :param captcha_sid: id капчи
         :type captcha_key: int or str
@@ -252,7 +253,8 @@ class AsyncVkApi:
         self.logger.info("Logging in...")
 
         if not self.password:
-            raise exceptions.PasswordRequired("Password is required to login")
+            msg = "Password is required to login"
+            raise exceptions.PasswordRequired(msg)
 
         self.http.cookies.clear()
 
@@ -318,7 +320,8 @@ class AsyncVkApi:
             return self.error_handlers[exceptions.CAPTCHA_ERROR_CODE](captcha)
 
         if "onLoginFailed(4" in response.text:
-            raise exceptions.BadPassword("Bad password")
+            msg = "Bad password"
+            raise exceptions.BadPassword(msg)
 
         if "act=authcheck" in response.text:
             self.logger.info("2FA is required")
@@ -338,10 +341,12 @@ class AsyncVkApi:
         response = await self._pass_security_check(response)
 
         if "act=blocked" in str(response.url):
-            raise exceptions.AccountBlocked("Account is blocked")
+            msg = "Account is blocked"
+            raise exceptions.AccountBlocked(msg)
+        return None
 
     async def _pass_twofactor(self, auth_response: httpx.Response):
-        """Двухфакторная аутентификация
+        """Двухфакторная аутентификация.
 
         :param auth_response: страница с приглашением к аутентификации
         """
@@ -373,12 +378,13 @@ class AsyncVkApi:
             return await self._pass_twofactor(auth_response)
 
         if status == "2":
-            raise exceptions.TwoFactorError("Recaptcha required")
+            msg = "Recaptcha required"
+            raise exceptions.TwoFactorError(msg)
 
         raise exceptions.TwoFactorError(get_unknown_exc_str("2FA; unknown status"))
 
     async def _pass_security_check(self, response=None):
-        """Функция для обхода проверки безопасности (запрос номера телефона)
+        """Функция для обхода проверки безопасности (запрос номера телефона).
 
         :param response: ответ предыдущего запроса, если есть
         """
@@ -421,7 +427,7 @@ class AsyncVkApi:
         raise exceptions.SecurityCheck(response=response)
 
     async def check_sid(self):
-        """Проверка Cookies remixsid на валидность"""
+        """Проверка Cookies remixsid на валидность."""
         self.logger.info("Checking remixsid...")
 
         if not self._sid:
@@ -435,14 +441,17 @@ class AsyncVkApi:
             return response
 
         self.logger.info("remixsid is not valid")
+        return None
 
-    async def _api_login(self):
-        """Получение токена через Desktop приложение"""
+    async def _api_login(self) -> None:
+        """Получение токена через Desktop приложение."""
         if not self._sid:
-            raise exceptions.AuthError("API auth error (no remixsid)")
+            msg = "API auth error (no remixsid)"
+            raise exceptions.AuthError(msg)
 
         if not self.http.cookies.get("p", domain=".login.vk.com"):
-            raise exceptions.AuthError("API auth error (no login cookies)")
+            msg = "API auth error (no login cookies)"
+            raise exceptions.AuthError(msg)
 
         response = await self.http.get(
             "https://oauth.vk.com/authorize",
@@ -454,7 +463,8 @@ class AsyncVkApi:
         )
 
         if "act=blocked" in str(response.url):
-            raise exceptions.AccountBlocked("Account is blocked")
+            msg = "Account is blocked"
+            raise exceptions.AccountBlocked(msg)
 
         if "access_token" not in str(response.url):
             url = search_re(RE_TOKEN_URL, response.text)
@@ -502,13 +512,15 @@ class AsyncVkApi:
             if error_text and "@vk.com" in error_text:
                 error_text = error_data.get("error")
 
-            raise exceptions.AuthError(f"API auth error: {error_text}")
+            msg = f"API auth error: {error_text}"
+            raise exceptions.AuthError(msg)
 
         else:
-            raise exceptions.AuthError("Unknown API auth error")
+            msg = "Unknown API auth error"
+            raise exceptions.AuthError(msg)
 
-    async def server_auth(self):
-        """Серверная авторизация"""
+    async def server_auth(self) -> None:
+        """Серверная авторизация."""
         values = {
             "client_id": self.app_id,
             "client_secret": self.client_secret,
@@ -525,7 +537,7 @@ class AsyncVkApi:
         self.token = response
 
     async def code_auth(self, code, redirect_url):
-        """Получение access_token из code"""
+        """Получение access_token из code."""
         values = {
             "client_id": self.app_id,
             "client_secret": self.client_secret,
@@ -543,8 +555,8 @@ class AsyncVkApi:
         self.token = response
         return response
 
-    async def _check_token(self):
-        """Проверка access_token юзера на валидность"""
+    async def _check_token(self) -> bool | None:
+        """Проверка access_token юзера на валидность."""
         if self.token:
             try:
                 await self.method("stats.trackVisitor")
@@ -552,31 +564,32 @@ class AsyncVkApi:
                 return False
 
             return True
+        return None
 
-    async def captcha_handler(self, captcha):
-        """Обработчик капчи (http://vk.com/dev/captcha_error)
+    async def captcha_handler(self, captcha) -> NoReturn:
+        """Обработчик капчи (http://vk.com/dev/captcha_error).
 
         :param captcha: объект исключения `Captcha`
         """
         raise captcha
 
-    async def need_validation_handler(self, error):
+    async def need_validation_handler(self, error) -> None:
         """Обработчик проверки безопасности при запросе API
-            (http://vk.com/dev/need_validation)
+            (http://vk.com/dev/need_validation).
 
         :param error: исключение
         """
         # TODO: write me
 
-    async def http_handler(self, error):
-        """Обработчик ошибок соединения
+    async def http_handler(self, error) -> None:
+        """Обработчик ошибок соединения.
 
         :param error: исключение
         """
 
     async def too_many_rps_handler(self, error):
         """Обработчик ошибки "Слишком много запросов в секунду".
-            Ждет полсекунды и пробует отправить запрос заново
+            Ждет полсекунды и пробует отправить запрос заново.
 
         :param error: исключение
         """
@@ -585,12 +598,13 @@ class AsyncVkApi:
         await asyncio.sleep(0.5)
         return await error.try_method()
 
-    async def auth_handler(self):
-        """Обработчик двухфакторной аутентификации"""
-        raise exceptions.AuthError("No handler for two-factor authentication")
+    async def auth_handler(self) -> NoReturn:
+        """Обработчик двухфакторной аутентификации."""
+        msg = "No handler for two-factor authentication"
+        raise exceptions.AuthError(msg)
 
     def get_api(self):
-        """Возвращает VkApiMethod(self)
+        """Возвращает VkApiMethod(self).
 
         Позволяет обращаться к методам API как к обычным классам.
         Например vk.wall.get(...)
@@ -605,7 +619,7 @@ class AsyncVkApi:
         captcha_key: str | int | None = None,
         raw: bool = False,
     ):
-        """Вызов метода API
+        """Вызов метода API.
 
         :param method: название метода
         :type method: str
@@ -708,7 +722,7 @@ class VkApiMethod:
 
     __slots__ = ("_method", "_vk")
 
-    def __init__(self, vk: AsyncVkApi, method: str | None = None):
+    def __init__(self, vk: AsyncVkApi, method: str | None = None) -> None:
         self._vk = vk
         self._method = method
 
@@ -730,7 +744,7 @@ class VkApiMethod:
 
 
 class AsyncVkLongPoll:
-    """Класс для работы с longpoll-сервером
+    """Класс для работы с longpoll-сервером.
 
     `Подробнее в документации VK API <https://vk.com/dev/using_longpoll>`__.
 
@@ -770,7 +784,7 @@ class AsyncVkLongPoll:
         mode=DEFAULT_MODE,
         preload_messages=False,
         group_id=None,
-    ):
+    ) -> None:
         self.vk: AsyncVkApi = vk
         self.wait: int = wait
         self.mode: int = mode.value if isinstance(mode, VkLongpollMode) else mode
@@ -809,12 +823,13 @@ class AsyncVkLongPoll:
             self.pts = response["pts"]
 
     async def check(self) -> list[Event]:
-        """Получить события от сервера один раз
+        """Получить события от сервера один раз.
 
         :returns: `list` of :class:`Event`
         """
         if self.url is None:
-            raise ValueError("self.url is None")
+            msg = "self.url is None"
+            raise ValueError(msg)
 
         values = {
             "act": "a_check",
@@ -863,8 +878,8 @@ class AsyncVkLongPoll:
 
         return []
 
-    async def preload_message_events_data(self, events: list[Event]):
-        """Предзагрузка данных сообщений из API
+    async def preload_message_events_data(self, events: list[Event]) -> None:
+        """Предзагрузка данных сообщений из API.
 
         :type events: list of Event
         """
@@ -889,7 +904,7 @@ class AsyncVkLongPoll:
                 event.message_data = message
 
     async def listen(self):
-        """Слушать сервер
+        """Слушать сервер.
 
         :yields: :class:`Event`
         """

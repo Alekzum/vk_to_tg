@@ -17,7 +17,7 @@ WAIT_TIME = 10
 
 async def save_longpoll_info(
     chat_id: int, ts: int | None = None, pts: int | None = None, log=True,
-):
+) -> None:
     config = Config(chat_id)
     await config.load_values()
 
@@ -75,7 +75,7 @@ async def get_client_and_longpoll(
             raise
         except Exception as ex:
             logger.warning(f"No longpoll: {ex}", exc_info=True)
-            raise ex
+            raise
             # await asyncio.sleep(WAIT_TIME)
             break
         else:

@@ -38,10 +38,11 @@ UNSET = object()
 
 
 def wrap_loaded_checker(self: Config):
-    def check():
+    def check() -> None:
         if not self._is_loaded:
+            msg = f"Need to {type(self).__name__}.load_values() before using this function!"
             raise RuntimeError(
-                f"Need to {type(self).__name__}.load_values() before using this function!",
+                msg,
             )
 
     def check_for_loaded(func):
@@ -61,7 +62,7 @@ def wrap_loaded_checker(self: Config):
 
 @dataclass
 class Config:
-    """If didn't found user with selected tg_id, it'll raise KeyError"""
+    """If didn't found user with selected tg_id, it'll raise KeyError."""
 
     _BOT_TOKEN: str
     """For telegram bot"""
@@ -84,7 +85,7 @@ class Config:
 
     max_msg_id: int = 0
 
-    def __init__(self, tg_id: int):
+    def __init__(self, tg_id: int) -> None:
         self._entries = ENTRIES
         self.dot_env_file = ".env"
 
@@ -100,10 +101,10 @@ class Config:
         loaded_wrapping = wrap_loaded_checker(self)
         self.save_variables = loaded_wrapping(self.save_variables)
 
-    def set_pts(self, value: int):
+    def set_pts(self, value: int) -> None:
         self._pts = value
 
-    def set_ts(self, value: int):
+    def set_ts(self, value: int) -> None:
         self._ts = value
 
     @property
@@ -114,16 +115,16 @@ class Config:
     def ts(self):
         return self._ts
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"""<Config {self.chat_id=}"""
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"""utils.classes.Config({[f"{n}={getattr(self, n)}" for n in self._entries]})"""
 
-    def __del__(self):
+    def __del__(self) -> None:
         self._connector.close()
 
-    async def save_variables(self):
+    async def save_variables(self) -> None:
         await self.manager.user.set(
             blacklist=self.blacklist,
             pts=self.pts,
@@ -157,14 +158,16 @@ class Config:
     # def get_variable(self, variable_name: Literal["NEED_UPDATE"]) -> bool: ...
     def get_variable(self: Config, variable_name: ENTIRES4FUNCS):
         if not isinstance(variable_name, str) and isinstance(self, Config):
-            raise TypeError(f"Variable name must be str, not {type(variable_name)}!")
+            msg = f"Variable name must be str, not {type(variable_name)}!"
+            raise TypeError(msg)
 
         match variable_name:
             case "BOT_TOKEN":
                 return os.environ.get("BOT_TOKEN") or self.update_variable("BOT_TOKEN")
 
             case _:
-                raise KeyError('Need one of these values: "BOT_TOKEN"')
+                msg = 'Need one of these values: "BOT_TOKEN"'
+                raise KeyError(msg)
 
     @overload
     def update_variable(self, variable_name: Literal["BOT_TOKEN"]) -> str: ...
@@ -199,3 +202,4 @@ class Config:
 
             case "max_msg_id":
                 pass
+        return None

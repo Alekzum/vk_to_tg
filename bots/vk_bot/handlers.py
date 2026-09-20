@@ -1,24 +1,18 @@
 import asyncio
+import contextlib
 import pathlib
 import pickle
-from typing import Any, TypedDict, overload
+from typing import TYPE_CHECKING, Any, TypedDict, overload
 
 import pyrogram
 import pyrogram.errors
 from pydantic import BaseModel, Field
 from pyrogram.types import Message as PyrogramMessage
-from pyrogram.types.bots_and_keyboards.inline_keyboard_markup import (
-    InlineKeyboardMarkup,
-)
 from structlog import getLogger
 from vk_api.longpoll import Event, VkEventType, VkMessageFlag
 
-from utils.interface import vk_interface
-from utils.keyboard import make_button
-from utils.vk_api import VKApi
-
-from ..interface import MyTelegram
-from ..vk_utils import (
+from bots.interface import MyTelegram
+from bots.vk_utils import (
     add_pair,
     find_first_message_media_url_index,
     get_message_url,
@@ -26,6 +20,14 @@ from ..vk_utils import (
     get_tg_id,
     parse_event,
 )
+from utils.interface import vk_interface
+from utils.keyboard import make_button
+from utils.vk_api import VKApi
+
+if TYPE_CHECKING:
+    from pyrogram.types.bots_and_keyboards.inline_keyboard_markup import (
+        InlineKeyboardMarkup,
+    )
 
 
 class Cache[KEY, VALUE](BaseModel):
@@ -124,18 +126,21 @@ async def edit_message(
     if vk_id_:
         tg_id = await get_tg_id(chat_id, vk_id_)
         if tg_id is None:
-            raise KeyError("Didn't found tg_id with this vk_id!")
+            msg = "Didn't found tg_id with this vk_id!"
+            raise KeyError(msg)
     elif tg_id_:
         tg_id = tg_id_
     else:
-        raise ValueError("Use vk_id or tg_id")
+        msg = "Use vk_id or tg_id"
+        raise ValueError(msg)
 
     msg = await tg_client.get_messages(tg_id)
     if msg.empty:
         return
 
     if msg.text is None:
-        raise ValueError(f"Didn't found text at message with id {msg.id}; {msg=}")
+        msg_0 = f"Didn't found text at message with id {msg.id}; {msg=}"
+        raise ValueError(msg_0)
 
     await tg_client.edit_text(
         tg_id, (msg.text.markdown + "\n" + string) if append else string,
@@ -254,9 +259,10 @@ async def on_edit_message(event: Event, api: VKApi, tg_client: MyTelegram) -> No
     )
 
     await send_to_chat(event, tg_client, string)
+    return None
 
 
-async def on_new_message(event: Event, api: VKApi, tg_client: MyTelegram):
+async def on_new_message(event: Event, api: VKApi, tg_client: MyTelegram) -> None:
     flags_cache[event.message_id] = event.flags
 
     text, in_block_list = await parse_event(event, api)
@@ -291,7 +297,7 @@ async def on_new_message(event: Event, api: VKApi, tg_client: MyTelegram):
 
 async def on_real_all_outgoing_messages(
     event: Event, api: VKApi, tg_client: MyTelegram,
-):
+) -> None:
     # chat = get_from_peer(api, event, conversations_, groups_, profiles_)
     chat = await api.get_dialog(event.peer_id)
     string = f"Read all outgoing messages in chat {chat}"
@@ -321,7 +327,7 @@ async def on_read_all_incoming_messages(
 
     await send_to_chat(event, tg_client, string)
 
-    async def inner_iter():
+    async def inner_iter() -> None:
         logger = getLogger(
             __name__ + ".on_read_incoming.iterator", chat_id=tg_client.chat_id,
         )
@@ -365,13 +371,8 @@ async def on_read_all_incoming_messages(
                     continue
 
                 logger.debug("removing markup", tg_id=message.tg_id)
-                try:
+                with contextlib.suppress(pyrogram.errors.MessageNotModified, pyrogram.errors.MessageIdInvalid):
                     await tg_client.edit_reply_markup(msg_id=message.tg_id)
-                except (
-                    pyrogram.errors.MessageNotModified,
-                    pyrogram.errors.MessageIdInvalid,
-                ):
-                    pass
                 await vk_interface.mark_vk_msg_as_read(
                     tg_chat_id=tg_client.chat_id, vk_msg_id=message.vk_id,
                 )
@@ -388,7 +389,7 @@ async def on_read_all_incoming_messages(
     )
 
 
-on_read_all_incoming_messages_tasks: list[asyncio.Task] = list()
+on_read_all_incoming_messages_tasks: list[asyncio.Task] = []
 on_read_all_incoming_messages_keys: dict[int, bool] = {}
 
 
@@ -498,7 +499,8 @@ async def on_message_flag_interacted(
         string = sep + sep.join(about_removed_flags + about_current_flags)
 
     else:
-        raise TypeError(f"Unknown event type {event.type}!")
+        msg = f"Unknown event type {event.type}!"
+        raise TypeError(msg)
 
     flags_cache[message_id] = new_flags
 

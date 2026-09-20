@@ -2,8 +2,7 @@ import datetime
 import html
 import json
 import re
-from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from structlog import getLogger
 from vk_api.exceptions import ApiError
@@ -21,6 +20,9 @@ from utils.vk_api.classes import (
 )
 from utils.vk_api.classes.messages import MessageAction, MessageActionType
 
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
 type attachment_func_return_type = str | tuple[str, str]
 
 
@@ -29,7 +31,7 @@ async def get_dialog_string(
 ) -> str:
     """Returns message's dialog info
     - full info example: [ЛС] [Dialog Title / Sender Full Name] (ID:123123123)
-    - less info example: [Dialog Title / Sender Full Name]
+    - less info example: [Dialog Title / Sender Full Name].
     """
     cache = CacheMethods(api)
 
@@ -42,10 +44,7 @@ async def get_dialog_string(
         mark = "[ЛС] "
     else:
         mark = ""
-    if peer_id > 2000000000:
-        mark = ""
-    else:
-        mark = "[ЛС] "
+    mark = "" if peer_id > 2000000000 else "[ЛС] "
 
     try:
         chat = await cache.get_dialog(peer_id)
@@ -54,10 +53,9 @@ async def get_dialog_string(
         chat = "*unknown*"
 
     sender = await cache.get_dialog(sender_id)
-    text = f"{mark}[{chat} / {sender}]" + (
+    return f"{mark}[{chat} / {sender}]" + (
         " (ID:{event.message_id})" if include_msg_id else ""
     )
-    return text
 
 
 async def action_to_string(action: MessageAction, api: VKApi) -> str:
@@ -67,11 +65,11 @@ async def action_to_string(action: MessageAction, api: VKApi) -> str:
     chat_create = "Создал беседу с названием «{action.text}»"
     chat_title_update = "Изменил название беседы на «{action.text}»"
 
-    async def chat_invite_user():
+    async def chat_invite_user() -> str:
         assert action.member_id is not None
         return f"Приглашен {action.email or await cache.get_user(action.member_id)}"
 
-    async def chat_kick_user():
+    async def chat_kick_user() -> str:
         assert action.member_id is not None
         return f"Выгнан {action.email or await cache.get_user(action.member_id)}"
 
@@ -105,7 +103,7 @@ async def action_to_string(action: MessageAction, api: VKApi) -> str:
 
 
 async def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
-    """Return media's url and this type"""
+    """Return media's url and this type."""
 
     def clean_url(url: str) -> str:
         if url.count("?") != 1:
@@ -255,11 +253,11 @@ async def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
         return "", f"{call_type} {suffix}" if suffix else call_type
 
     async def poll():
-        """Format poll to this look:\n
+        r"""Format poll to this look:\n
         Анонимный опрос "Тест" от 12312312 - переголосовать нельзя, до 2000-01-01 00:00:00\n
         \\- Вариант 1\n
         \\- Вариант 2\n
-        Проголосовало человек: 4
+        Проголосовало человек: 4.
 
         Публичный опрос "Тест"\n
         \\- Вариант 3\n
@@ -289,15 +287,9 @@ async def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
 
         answers = " - " + "\n - ".join(x["text"] for x in media["answers"])
 
-        if info:
-            prefix = f"{poll_type} - {info}"
-        else:
-            prefix = f"{poll_type}"
+        prefix = f"{poll_type} - {info}" if info else f"{poll_type}"
 
-        if answer_numbers:
-            suffix = f"Проголосовало человек: {answer_numbers}"
-        else:
-            suffix = ""
+        suffix = f"Проголосовало человек: {answer_numbers}" if answer_numbers else ""
 
         # NOTE: господи боже мой, универсальная ссылка вида `vk.com/{media_type}{media_author_id}_{media_id}`???
         link = f"vk.com/poll{media['author_id']}_{media['id']}"
@@ -308,23 +300,23 @@ async def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
     translate_dict: dict[str, Callable[[], Awaitable[attachment_func_return_type]]] = {}
     """Значение словаря (ссылка-на-медиа, тип-медиа) | ссылка-на-медиа"""
     translate_dict.update(
-        dict(
-            photo=photo,
-            video=video,
-            audio=audio,
-            doc=doc,
-            market=market,
-            market_album=market_album,
-            wall_reply=wall_reply,
-            sticker=sticker,
-            gift=gift,
-            audio_message=audio_message,
-            wall=wall,
-            graffiti=graffiti,
-            link=link,
-            call=call,
-            poll=poll,
-        ),
+        {
+            "photo": photo,
+            "video": video,
+            "audio": audio,
+            "doc": doc,
+            "market": market,
+            "market_album": market_album,
+            "wall_reply": wall_reply,
+            "sticker": sticker,
+            "gift": gift,
+            "audio_message": audio_message,
+            "wall": wall,
+            "graffiti": graffiti,
+            "link": link,
+            "call": call,
+            "poll": poll,
+        },
     )
     aliases: dict[str, Callable[[], Awaitable[attachment_func_return_type]]] = {
         "audio-message": audio_message,
@@ -349,7 +341,8 @@ async def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
         url: str = clean_url(url)
         to_return = (url, attachment_type)
     else:
-        raise TypeError(f"Unknown type {type(result)}!")
+        msg = f"Unknown type {type(result)}!"
+        raise TypeError(msg)
 
     # NOTE: is russify_attachment needed?
     # to_return = russify_attachment(to_return)
@@ -366,7 +359,7 @@ async def parse_message(message: Message, api: VKApi, text_depth: int) -> str:
         option_2 = f"[some time] [Dialog Title / Sender Name] (ID:123): some text"
         option_3 = f"[some time] [ЛС] [Dialog Title / Sender Name]: some text"
         option_4 = f"[some time] [Dialog Title / Sender Name]: some text"
-        ```
+        ```.
     """
     text = html.unescape(message.text) or "*нет текста*"
 
@@ -384,24 +377,23 @@ async def parse_message(message: Message, api: VKApi, text_depth: int) -> str:
     if text_depth:
         msg_url = get_message_url(message)
         to_add.append(f'<a href="{msg_url}">сообщение</a>')
-    to_add_string = SEP.join([""] + to_add) if to_add else ""
+    to_add_string = SEP.join(["", *to_add]) if to_add else ""
 
     time = f"{message.date:%d.%m.%y, %H:%M:%S}" or "Unknown time"
     string = await get_dialog_string(message, api)
     msg_text = text + to_add_string
 
-    message_string = f"[{time}] {string}: {msg_text}"
-    return message_string
+    return f"[{time}] {string}: {msg_text}"
 
 
 async def check_attachments(
     message: Message | ForwardMessage | ReplyMessage,
     to_add: list[str] | None = None,
 ) -> list[str]:
-    """Return something like ["&lt;a href="url">something&lt;/a>", "&lt;a href="url">something2&lt;/a>"]"""
+    """Return something like ["&lt;a href="url">something&lt;/a>", "&lt;a href="url">something2&lt;/a>"]."""
     attachments = message.attachments
-    to_add = to_add or list()
-    tmp_list: list[str] = list()
+    to_add = to_add or []
+    tmp_list: list[str] = []
     for attachment in attachments:
         url, type_str = await get_attachment_info(attachment)
         tmp_list.append(f'<a href="{url}">{type_str}</a>' if url else type_str)
@@ -419,7 +411,7 @@ async def parse_forwarded_messages(
     cache = CacheMethods(api)
     fwd_list: list[str] = []
     for fwd in forwarded_messages:
-        tmp_list_: list[str] = list()
+        tmp_list_: list[str] = []
         attachments = await check_attachments(fwd, tmp_list_)
         if (rtm := fwd.reply_message) and text_depth:
             rtm_str = await parse_replied_message(api, rtm, text_depth=text_depth)
@@ -449,8 +441,7 @@ async def parse_forwarded_messages(
 
         fwd_list.append(f"{user}: {fwd.text}\n{attachments_str}")
 
-    fwd_string = SEP.join([("\n" + fwd_).replace("\n", SEP) for fwd_ in fwd_list])
-    return fwd_string
+    return SEP.join([("\n" + fwd_).replace("\n", SEP) for fwd_ in fwd_list])
 
 
 async def parse_replied_message(
@@ -467,8 +458,7 @@ async def parse_replied_message(
         api,
         text_depth=(0 if text_depth >= 0 else text_depth - 1),
     )
-    rtm_str = ("\n" + rtm).replace("\n", SEP)
-    return rtm_str
+    return ("\n" + rtm).replace("\n", SEP)
 
 
 async def check_attached_messages(
@@ -501,7 +491,7 @@ async def parse_event(
     api: VKApi,
     text_depth: int = -1,
 ) -> tuple[str, bool]:
-    """Return output and chat_is_in_blocklist"""
+    """Return output and chat_is_in_blocklist."""
     cache = CacheMethods(api)
     msg = await cache.get_message(event.message_id)
     message = Message.model_validate(msg)
@@ -604,7 +594,7 @@ def beautify_print(
 
 
 def get_pair_for_dict(event: Event) -> tuple[int, int] | None:
-    """Make key for dict from Event's peer_id + message_id or returns None if both of them not found
+    """Make key for dict from Event's peer_id + message_id or returns None if both of them not found.
 
     Args:
         event (Event): event which contains peer+message ids
@@ -645,7 +635,8 @@ def get_message_url(thing: Event | Message) -> str:
     elif isinstance(thing, Event):  # pyright: ignore[reportUnnecessaryIsInstance]
         msg_id = thing.message_id
     else:
-        raise TypeError(f"I dont know about {type(thing)}!")
+        msg = f"I dont know about {type(thing)}!"
+        raise TypeError(msg)
     # return f"https://vk.com/im/convo/{peer_id}?cmid={msg_id}"
     return f"https://web.vk.me/convo/{peer_id}?cmid={msg_id}"
 
@@ -672,7 +663,7 @@ def find_first_message_media_url(text: str) -> str:
     * <a href="https://sun0-00.userapi.com/photo2">photo2</a>
     * <a href="https://web.vk.me/convo/CHAT_ID?cmid=CONVERSATION_MESSAGE_ID2">message</a>
     ```
-    it's should be url to `photo2`
+    it's should be url to `photo2`.
     """
     links_in_msg = "\n".join(
         x for x in text.splitlines() if x.strip().startswith("* <a")
@@ -680,8 +671,7 @@ def find_first_message_media_url(text: str) -> str:
 
     links = URL_RE.findall(links_in_msg)
     logger.debug("trying to links[0]", links=links)
-    link = links[0] if links else ""
-    return link
+    return links[0] if links else ""
 
 
 logger = getLogger(__name__)

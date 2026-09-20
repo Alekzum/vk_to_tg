@@ -26,13 +26,15 @@ class UserInfo(BaseModel):
     def ts(self) -> int:
         if isinstance(self.internal_ts, int):
             return self.internal_ts
-        raise ValueError(f"Excepted integer, got {type(self.internal_ts)}")
+        msg = f"Excepted integer, got {type(self.internal_ts)}"
+        raise ValueError(msg)
 
     @property
     def pts(self) -> int:
         if isinstance(self.internal_pts, int) or self.internal_pts is None:
             return self.internal_pts
-        raise ValueError(f"Excepted integer, got {type(self.internal_pts)}")
+        msg = f"Excepted integer, got {type(self.internal_pts)}"
+        raise ValueError(msg)
 
     @property
     def blacklist(self) -> set[str | int]:
@@ -45,16 +47,17 @@ class UserInfo(BaseModel):
             return value
         if value is None:
             return 0
-        raise TypeError(f"Unknown type, excepted None or int, got {type(value)}.")
+        msg = f"Unknown type, excepted None or int, got {type(value)}."
+        raise TypeError(msg)
 
     @field_validator("vk_token")
     @classmethod
     def check_vk_token(cls, value) -> str:
         if not isinstance(value, (str, bytes)):
-            raise TypeError(f"Excepted string, not {type(value)}!")
+            msg = f"Excepted string, not {type(value)}!"
+            raise TypeError(msg)
 
-        value = decrypt_string(value)
-        return value
+        return decrypt_string(value)
         # return _drl_blacklist(self.blacklist_ or b"")
 
 
@@ -66,7 +69,7 @@ _BLACKLIST_SEP = "\\•\\"
 _UNSET = object()
 
 
-async def init_db():
+async def init_db() -> None:
     async with aiosqlite.connect(DB_PATH) as con:
         cur = await con.cursor()
         await cur.execute(
@@ -82,7 +85,7 @@ async def init_db():
         await con.commit()
 
 
-async def _init_user(tg_id: int, vk_token: str):
+async def _init_user(tg_id: int, vk_token: str) -> None:
     async with aiosqlite.connect(DB_PATH) as con:
         cur = await con.cursor()
         await cur.execute(
@@ -104,7 +107,7 @@ USER_KEYS = (
 
 
 def parse_user(raw) -> UserInfo:
-    return UserInfo.model_validate({k: v for (k, v) in zip(USER_KEYS, raw)})
+    return UserInfo.model_validate(dict(zip(USER_KEYS, raw, strict=False)))
 
 
 @overload
@@ -118,12 +121,12 @@ async def _get_user[T](tg_id: int, default: T | Any = _UNSET) -> UserInfo | T:
         raw = await cur.fetchone()  # : tuple | None
 
     if raw is None and default is _UNSET:
-        raise KeyError(f"Didn't found user with id = {tg_id}")
+        msg = f"Didn't found user with id = {tg_id}"
+        raise KeyError(msg)
     if raw is None:
         return default
 
-    user = parse_user(raw)
-    return user
+    return parse_user(raw)
 
 
 async def _get_users() -> list[UserInfo]:
@@ -131,7 +134,7 @@ async def _get_users() -> list[UserInfo]:
         cur = await con.cursor()
         await cur.execute(f"""SELECT {",".join(USER_KEYS)} FROM {TABLE_NAME}""", ())
         result_: Any = await cur.fetchall()
-    result = list(result_) if result_ is not None else list()
+    result = list(result_) if result_ is not None else []
 
     return [parse_user(raw) for raw in result if raw]
 
@@ -142,7 +145,7 @@ async def _update_user(
     pts: int | None | Any = _UNSET,
     ts: int | None | Any = _UNSET,
     pinned_message_id: int | None | Any = _UNSET,
-):
+) -> None:
     values: dict[
         Literal[
             "blacklist",
@@ -178,7 +181,7 @@ async def _update_user(
 
 async def _delete_user(
     tg_id: int,
-):
+) -> None:
     async with aiosqlite.connect(DB_PATH) as con:
         cur = await con.cursor()
         await cur.execute(
@@ -198,11 +201,10 @@ def _srl_blacklist(items: str | int | Iterable[str | int]) -> bytes:
 def _drl_blacklist(item: bytes) -> set[str | int]:
     if not item:
         return set()
-    tmp = set(
+    return {
         int(i) if i.removeprefix("-").isdigit() else i
         for i in gzip.decompress(item).decode("utf-8").split(_BLACKLIST_SEP)
-    )
-    return tmp
+    }
 
 
 async def _set_blacklist(tg_id: int, items: Iterable[str | int]) -> None:
@@ -243,7 +245,8 @@ async def _get_token(tg_id: int) -> None | str:
     to_return: str | None = to_return_[0] if isinstance(to_return_, tuple) else None
     token = decrypt_string(to_return)
     if not token:
-        raise ValueError("Got empty token!")
+        msg = "Got empty token!"
+        raise ValueError(msg)
     return token
 
 
@@ -291,7 +294,7 @@ async def _set_state(tg_id: int, polling_state: bool) -> None:
 
 
 async def _get_longpoll_state(tg_id: int) -> tuple[bool, int, int] | None:
-    """Returns (polling_state, pts, ts) or None"""
+    """Returns (polling_state, pts, ts) or None."""
     async with aiosqlite.connect(DB_PATH) as con:
         cur = await con.cursor()
         await cur.execute(
@@ -299,9 +302,8 @@ async def _get_longpoll_state(tg_id: int) -> tuple[bool, int, int] | None:
             (tg_id,),
         )
         result = await cur.fetchone()  # : tuple[bool, int, int] | None
-    to_return = tuple(result) if result is not None else None
+    return tuple(result) if result is not None else None
     # state = bool(result[0]),
-    return to_return
 
 
 async def _set_longpoll_state(
@@ -325,7 +327,7 @@ async def _set_longpoll_state(
 
 
 async def _get_polling_state(tg_id: int) -> bool | None:
-    """Returns polling_state or None"""
+    """Returns polling_state or None."""
     async with aiosqlite.connect(DB_PATH) as con:
         cur = await con.cursor()
         await cur.execute(
@@ -333,8 +335,7 @@ async def _get_polling_state(tg_id: int) -> bool | None:
             (tg_id,),
         )
         result = await cur.fetchone()  # : tuple[bool, int, int] | None
-    to_return = tuple(result)[0] if result is not None else None
-    return to_return
+    return next(iter(result)) if result is not None else None
 
 
 async def _set_polling_state(tg_id: int, polling_state: bool) -> None:
@@ -356,7 +357,7 @@ class UserSettingsManager:
     class BaseManager(ABC):
         parent: "UserSettingsManager"
 
-        def __init__(self, parent: "UserSettingsManager"):
+        def __init__(self, parent: "UserSettingsManager") -> None:
             self.parent = parent
 
         @abstractmethod
@@ -438,7 +439,7 @@ class UserSettingsManager:
     longpoll_state: LongPollingStateManager
     polling_state: PollingStateManager
 
-    def __init__(self, tg_id: int):
+    def __init__(self, tg_id: int) -> None:
         self.tg_id = tg_id
         self.user = UserSettingsManager.UserManager(self)
         self.blacklist = UserSettingsManager.BlacklistManager(self)
@@ -448,7 +449,7 @@ class UserSettingsManager:
         self.polling_state = UserSettingsManager.PollingStateManager(self)
 
 
-async def test():
+async def test() -> None:
     uid = -100
     test_vk_token = ""
     blacklist_item1 = "something"
@@ -460,7 +461,7 @@ async def test():
     if usr is None:
         await user_manager.create(vk_token=test_vk_token)
     else:
-        print(f"! {usr=}")
+        pass
     await user_manager.set(blacklist=blacklist_item1)
 
     usr = await user_manager.get()

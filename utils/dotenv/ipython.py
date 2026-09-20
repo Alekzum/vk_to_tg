@@ -35,20 +35,19 @@ class IPythonDotEnv(Magics):
         help="Search in increasingly higher folders for the `dotenv_path`",
     )
     @line_magic
-    def dotenv(self, line):
+    def dotenv(self, line) -> None:
         args = parse_argstring(self.dotenv, line)
         # Locate the .env file
         dotenv_path = args.dotenv_path
         try:
             dotenv_path = find_dotenv(dotenv_path, True, True)
         except OSError:
-            print("cannot find .env file")
             return
 
         # Load the .env file
         load_dotenv(dotenv_path, verbose=args.verbose, override=args.override)
 
 
-def load_ipython_extension(ipython):
+def load_ipython_extension(ipython) -> None:
     """Register the %dotenv magic."""
     ipython.register_magics(IPythonDotEnv)

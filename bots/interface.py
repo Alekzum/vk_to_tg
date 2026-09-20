@@ -28,7 +28,7 @@ class MyTelegram:
     tg: Client
     pinned_message_id: int = -1
 
-    def __init__(self, chat_id: int = OWNER_ID, name="PyrogramVkontakteToTelegramBot"):
+    def __init__(self, chat_id: int = OWNER_ID, name="PyrogramVkontakteToTelegramBot") -> None:
         self.config = cfg = Config(chat_id)
 
         self.chat_id = chat_id
@@ -73,14 +73,13 @@ class MyTelegram:
             message_ids=message_ids,
         )
         if msg is None:
-            raise KeyError("Didn't found message with given ID :(")
+            msg_0 = "Didn't found message with given ID :("
+            raise KeyError(msg_0)
 
         if isinstance(message_ids, list):
-            msg = [msg] if not isinstance(msg, list) else msg
-            return msg
+            return [msg] if not isinstance(msg, list) else msg
 
-        msg = msg[0] if isinstance(msg, list) else msg
-        return msg
+        return msg[0] if isinstance(msg, list) else msg
 
     async def send_text(
         self,
@@ -108,7 +107,8 @@ class MyTelegram:
                     link_preview_index=link_preview_index,
                 )
             if msg is None:
-                raise RuntimeError("???")
+                msg_0 = "???"
+                raise RuntimeError(msg_0)
             return msg
 
         func = partial(
@@ -158,7 +158,8 @@ class MyTelegram:
         )
         if isinstance(msg, bool):
             logger.error("Invalid message type", msg_type=type(msg))
-            raise TypeError(f"{type(msg)=}!")
+            msg_0 = f"{type(msg)=}!"
+            raise TypeError(msg_0)
         return msg
 
     async def edit_reply_markup(
@@ -166,12 +167,11 @@ class MyTelegram:
         msg_id: int,
         reply_markup: Any = None,
     ) -> types.Message:
-        msg = await self.tg.edit_message_reply_markup(
+        return await self.tg.edit_message_reply_markup(
             chat_id=self.chat_id,
             message_id=msg_id,
             reply_markup=reply_markup,
         )
-        return msg
 
     async def edit_pinned_text(
         self, text: str, reply_markup: Any = None, link_preview_index: int = 0,
@@ -217,7 +217,7 @@ class MyTelegram:
         logger.debug("saved config for pinned_message_id", pinned_message_id=msg.id)
         return msg
 
-    async def stop(self):
+    async def stop(self) -> None:
         await self.send_text("Бот остановлен.")
         if self.tg.is_connected:
             await self.tg.disconnect()
@@ -225,5 +225,4 @@ class MyTelegram:
 
 def find_url(text: str, index: int = 0) -> str:
     matches = URL_RE.findall(text)
-    match = matches[index][0] if matches and len(matches) >= index - 1 else ""
-    return match
+    return matches[index][0] if matches and len(matches) >= index - 1 else ""

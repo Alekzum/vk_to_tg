@@ -45,12 +45,12 @@ def clear_dict(d: dict | Any, _depth=3) -> dict:
 
 
 @rt.message(F.from_user.id.in_({OWNER_ID}), Command("dev"))
-async def about_commands(message: Message):
+async def about_commands(message: Message) -> None:
     await message.answer(HELP_TEXT)
 
 
 @rt.message(F.from_user.id.in_({OWNER_ID}), Command("cancel"))
-async def cancel_state(_: Message, dialog_manager: DialogManager):
+async def cancel_state(_: Message, dialog_manager: DialogManager) -> None:
     await dialog_manager.reset_stack()
 
 
@@ -84,6 +84,7 @@ async def cmd_delete_data(
             await message.answer(
                 html.escape(f"{required_object=}, {required_object=!r}"),
             )
+    return None
 
 
 @rt.message(F.from_user.id.in_({OWNER_ID}), Command("middleware_data"))
@@ -93,7 +94,7 @@ async def cmd_delete_data(
 @rt.message(F.from_user.id.in_({OWNER_ID}), Command("current_data"))
 async def cmd_data(
     message: Message, dialog_manager: DialogManager, command: CommandObject,
-):
+) -> None:
     def make_dict(d: dict[Any, Any]) -> dict[Any, type]:
         return {k: type(v) for (k, v) in d.copy().items()}
 
@@ -123,7 +124,7 @@ async def cmd_data(
 
 
 @rt.message(F.from_user.id.in_({OWNER_ID}), Command("eval"))
-async def cmd_eval(message: Message):
+async def cmd_eval(message: Message) -> None:
     assert message.text
     cmd = " ".join(message.text.split(" ")[1:])
     try:
@@ -136,7 +137,7 @@ async def cmd_eval(message: Message):
 
 
 @rt.message(F.from_user.id.in_({OWNER_ID}), Command("current_state"))
-async def cmd_start(message: Message, dialog_manager: DialogManager):
+async def cmd_start(message: Message, dialog_manager: DialogManager) -> None:
     try:
         current_state = dialog_manager.current_context().state
         string = current_state.state

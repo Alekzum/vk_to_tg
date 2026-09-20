@@ -1,4 +1,5 @@
-from .. import vk_utils
+from bots import vk_utils
+
 from . import handlers, main
 from .main import handle
 

@@ -20,18 +20,18 @@ from aiogram_dialog.widgets import (
 )
 from structlog import getLogger
 
-from utils.config import Config
-from utils.interface.user_settings import UserSettingsManager
-from utils.vk_api import AsyncVkApi, VKApi, get_vk_api
-from utils.vk_api.classes.get_conversations import GetConversations
-
-from ..utils import (
+from bots.telegram_bot.utils import (
     load_user_from_data,
     retry_coroutine,
     save_user_to_data,
     save_user_to_data_on_click,
 )
-from ..utils.fsm_states import TGSettingStates
+from bots.telegram_bot.utils.fsm_states import TGSettingStates
+from utils.config import Config
+from utils.interface.user_settings import UserSettingsManager
+from utils.vk_api import AsyncVkApi, VKApi, get_vk_api
+from utils.vk_api.classes.get_conversations import GetConversations
+
 from .handler_vk_send import (
     CHATS_PAGE_LEN,
     on_page_changed,
@@ -118,7 +118,7 @@ class BlacklistThings:
         widget: w_kbd.Button,
         dialog_manager: DialogManager,
         # selected_id: int,
-    ):
+    ) -> None:
         await save_user_to_data_on_click(
             callback_query=event, widget=widget, dialog_manager=dialog_manager,
         )
@@ -170,7 +170,7 @@ class BlacklistThings:
         offset: int,
         count: int = CHATS_PAGE_LEN,
     ) -> list[tuple[int, str, int]]:
-        """List of (chat_index, chat_name, chat_peer_id)"""
+        """List of (chat_index, chat_name, chat_peer_id)."""
         # we get only CHATS_PAGE_LEN chat with offset current_page*CHATS_PAGE_LEN
         raw_peers = [chat.conversation.peer.id for chat in raw_chats.response.items]
         peers_to_find: list[tuple[str, int]] = [
@@ -197,7 +197,7 @@ class BlacklistThings:
         _: w_kbd.Button,
         dialog_manager: DialogManager,
     ) -> None:
-        """{"chats": (chat_index, chat_name, chat_peer_id)}"""
+        """{"chats": (chat_index, chat_name, chat_peer_id)}."""
         user: types.User = cb.from_user
         dialog_manager.dialog_data["user"] = user
 
@@ -309,8 +309,9 @@ class AccessTokenThings:
     def str_access_token(raw_value: Any) -> Any:
         value = str(raw_value)
         if AccessTokenThings.re_access_token.fullmatch(value) is None:
+            msg = "Value didn't matched access token's regular expression"
             raise ValueError(
-                "Value didn't matched access token's regular expression",
+                msg,
                 AccessTokenThings.re_access_token,
                 value,
             )
@@ -354,7 +355,7 @@ class AccessTokenThings:
         _: w_input.ManagedTextInput[str],
         dialog_manager: DialogManager,
         data: str,
-    ):
+    ) -> None:
         await message.delete()
         log_msg = await message.answer("Получен API-токен, проверка...")
         vk = AsyncVkApi(token=data)
@@ -398,7 +399,7 @@ class AccessTokenThings:
         _: w_input.ManagedTextInput[str],
         dialog_manager: DialogManager,
         error: ValueError,
-    ):
+    ) -> None:
         user = await load_user_from_data(dialog_manager=dialog_manager)
 
         logger.debug(
@@ -417,7 +418,7 @@ class AccessTokenThings:
         _: w_kbd.Button,
         dialog_manager: DialogManager,
         # selected_id: int,
-    ):
+    ) -> None:
         user = await save_user_to_data(
             user=event.from_user, dialog_manager=dialog_manager,
         )

@@ -31,8 +31,7 @@ def enumerate_env():
         cwd = os.getcwd()
     except FileNotFoundError:
         return None
-    path = os.path.join(cwd, ".env")
-    return path
+    return os.path.join(cwd, ".env")
 
 
 @click.group()
@@ -73,9 +72,8 @@ def stream_file(path: os.PathLike) -> Iterator[IO[str]]:
     try:
         with open(path) as stream:
             yield stream
-    except OSError as exc:
-        print(f"Error opening env file: {exc}", file=sys.stderr)
-        exit(2)
+    except OSError:
+        sys.exit(2)
 
 
 @cli.command()
@@ -119,7 +117,7 @@ def set(ctx: click.Context, key: Any, value: Any) -> None:
     if success:
         click.echo(f"{key}={value}")
     else:
-        exit(1)
+        sys.exit(1)
 
 
 @cli.command()
@@ -136,7 +134,7 @@ def get(ctx: click.Context, key: Any) -> None:
     if stored_value:
         click.echo(stored_value)
     else:
-        exit(1)
+        sys.exit(1)
 
 
 @cli.command()
@@ -150,7 +148,7 @@ def unset(ctx: click.Context, key: Any) -> None:
     if success:
         click.echo(f"Successfully removed {key}")
     else:
-        exit(1)
+        sys.exit(1)
 
 
 @cli.command(context_settings={"ignore_unknown_options": True})
@@ -165,8 +163,9 @@ def run(ctx: click.Context, override: bool, commandline: builtins.list[str]) -> 
     """Run command with environment variables present."""
     file = ctx.obj["FILE"]
     if not os.path.isfile(file):
+        msg = f"Invalid value for '-f' \"{file}\" does not exist."
         raise click.BadParameter(
-            f"Invalid value for '-f' \"{file}\" does not exist.", ctx=ctx,
+            msg, ctx=ctx,
         )
     dotenv_as_dict = {
         k: v
@@ -176,9 +175,9 @@ def run(ctx: click.Context, override: bool, commandline: builtins.list[str]) -> 
 
     if not commandline:
         click.echo("No command given.")
-        exit(1)
+        sys.exit(1)
     ret = run_command(commandline, dotenv_as_dict)
-    exit(ret)
+    sys.exit(ret)
 
 
 def run_command(command: builtins.list[str], env: dict[str, str]) -> int:

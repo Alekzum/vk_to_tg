@@ -86,5 +86,5 @@ class Attachment(BaseModel):
     raw: dict[str, Any]
     media: Sticker | AudioMessage | Link | Photo | Any | None = None
 
-    def __init__(self, **kwargs: Any):
+    def __init__(self, **kwargs: Any) -> None:
         super().__init__(type=kwargs["type"], raw=kwargs, media=kwargs[kwargs["type"]])

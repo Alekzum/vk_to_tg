@@ -48,7 +48,7 @@ class CacheLambda(MemoryCache):
     def api_args(self, id: int) -> dict[str, Any]: ...
 
     def response_parser(self, obj: Any, kwargs: dict[str, Any]) -> dict[str, Any]:
-        """Full object from raw response"""
+        """Full object from raw response."""
         if isinstance(obj, list):
             return obj[0]
 
@@ -62,14 +62,14 @@ class CacheLambda(MemoryCache):
 
     @abstractmethod
     def result_parser(self, result: dict[str, Any]) -> Any:
-        """Something from full object"""
+        """Something from full object."""
         return result
 
     def update(self, id: int, value: dict[str, Any], TTL=5) -> None:
         self.items[id] = CacheItem(value=value, TTL=TTL)
 
     async def update_info(self, api: VKApi, id: int) -> tuple[bool, Any]:
-        """Saving full object in internal cache and returns title (or json string)"""
+        """Saving full object in internal cache and returns title (or json string)."""
         kwargs = self.api_args(id)  # only one ID provided
 
         raw_info: Any = await api.api.get_api()._vk.method(
@@ -101,7 +101,7 @@ class CacheLambda(MemoryCache):
         return True, info
 
     async def get(self, api: VKApi, id: int, as_raw: bool = False) -> Any:
-        """Saving full object in internal cache and returns title (or json object)"""
+        """Saving full object in internal cache and returns title (or json object)."""
         item = self.items.get(id)
         if item is None or item.TTL <= 0:
             try:
@@ -113,7 +113,6 @@ class CacheLambda(MemoryCache):
                         api_method=self.api_method,
                         parsed_args=self.api_args(id),
                         result=temp,
-                        exc_info=True,
                     )
                     return str(id)
                 logger.debug(
@@ -265,7 +264,7 @@ class Caches(BaseModel):
         Caches.instance = obj
         return obj
 
-    def save_cache(self):
+    def save_cache(self) -> None:
         cache_file = self.caches_file
         logger.debug(
             "Dumping cache to Python object",
@@ -303,7 +302,7 @@ class Caches(BaseModel):
             cache_file=cache_file.relative_to(pathlib.Path().absolute()),
         )
 
-    def __del__(self):
+    def __del__(self) -> None:
         self.save_cache()
 
 
@@ -311,7 +310,7 @@ class CacheMethods:
     api: VKApi
     cache: Caches
 
-    def __init__(self, api: VKApi):
+    def __init__(self, api: VKApi) -> None:
         self.api = api
         self.caches: Caches = Caches.load_cache()
 
@@ -326,7 +325,7 @@ class CacheMethods:
         try:
             return Message.model_validate_json(msg)
         except ValidationError:
-            status, msg = await self.caches.message_cache.update_info(
+            _status, msg = await self.caches.message_cache.update_info(
                 self.api, id=message_id,
             )
 
@@ -339,11 +338,10 @@ class CacheMethods:
             await self.caches.message_cache.get(api=self.api, id=message_id)
             for message_id in message_ids
         ]
-        messages = [
+        return [
             Message.model_validate_json(raw_message) if raw_message else None
             for raw_message in raw_messages
         ]
-        return messages
 
     async def get_chat(self, chat_id: int):
         return await self.caches.chat_cache.get(self.api, chat_id)
@@ -365,7 +363,8 @@ class CacheMethods:
         elif isinstance(peer_id, int):
             conversation_id = peer_id
         else:
-            raise TypeError(f"Provide only Message or integer, not {peer_id}!")
+            msg = f"Provide only Message or integer, not {peer_id}!"
+            raise TypeError(msg)
 
         if dialog_type:
             if dialog_type == "user":

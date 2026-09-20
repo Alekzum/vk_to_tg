@@ -6,4 +6,3 @@ from cryptography.fernet import Fernet
 
 key = Fernet.generate_key()  # store in a secure location
 # PRINTING FOR DEMO PURPOSES ONLY, don't do this in production code
-print("Key:", key.decode())

@@ -43,9 +43,9 @@ too_fast_message = error_too_fast.format(remain_time=remain_time, unit_string=un
 
 
 class CooldownMiddleware(BaseMiddleware):
-    """If from previous update from user didn't pass *cooldown* seconds, then update will not invoked"""
+    """If from previous update from user didn't pass *cooldown* seconds, then update will not invoked."""
 
-    def __init__(self, cooldown: float = 0.5):
+    def __init__(self, cooldown: float = 0.5) -> None:
         self.cooldown = cooldown
         self.times: dict[int, float] = {}
 
@@ -67,7 +67,8 @@ class CooldownMiddleware(BaseMiddleware):
             language_code = "en"
 
         else:
-            raise RuntimeError("Unknown sender for event!", event)
+            msg = "Unknown sender for event!"
+            raise RuntimeError(msg, event)
             # return await handler(event, data)
 
         translation_table = translations.get(language_code, translations["en"])

@@ -34,8 +34,9 @@ async def load_user_from_data(
             isinstance(dialog_manager.event, types.ErrorEvent)
             or dialog_manager.event.from_user is None
         ):
+            msg = f"Didn't got user... Event caused: {dialog_manager.event}"
             raise RuntimeError(
-                f"Didn't got user... Event caused: {dialog_manager.event}",
+                msg,
                 dialog_manager.event,
             )
         user = dialog_manager.event.from_user
@@ -45,13 +46,14 @@ async def load_user_from_data(
         try:
             return types.User.model_validate(user)
         except Exception as ex:
+            msg = f"Got non-user from dialog data in {dialog_manager.dialog_data["user"]=!r}"
             raise RuntimeError(
-                f"Got non-user from dialog data in {dialog_manager.dialog_data["user"]=!r}",
+                msg,
             ) from ex
     return user
 
 
-async def send_message_in_chunks(bot: Bot, chat_id: int, text: str):
+async def send_message_in_chunks(bot: Bot, chat_id: int, text: str) -> None:
     for chunk in [text[i * 4096 : (i + 1) * 4096] for i in range(len(text) // 4096)]:
         await bot.send_message(chat_id, escape(chunk))
 
@@ -65,7 +67,7 @@ async def retry_coroutine(
     kwargs: dict | None = None,
     retries=10,
 ) -> T:
-    """Await function until result or N retries
+    """Await function until result or N retries.
 
     Args:
         func (Awaitable[T]): Function-coroutine
