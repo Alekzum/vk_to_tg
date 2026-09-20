@@ -1,12 +1,13 @@
-
-from typing import Iterable, Any, overload, Literal
-from abc import ABC, abstractmethod
-import pathlib
-import gzip
 import asyncio
+import gzip
+import pathlib
+from abc import ABC, abstractmethod
+from collections.abc import Iterable
+from typing import Any, Literal, overload
 
-from pydantic import BaseModel, Field, field_validator
 import aiosqlite
+from pydantic import BaseModel, Field, field_validator
+
 from utils.crypt import decrypt_string, encrypt_string
 
 
@@ -15,24 +16,45 @@ class UserInfo(BaseModel):
     polling_state: bool = False
     vk_token: str = ""
     blacklist_: bytes = Field(b"", alias="blacklist")
-    pts: int = 0
-    ts: int = 0
+    # pts: int = Field(0, init_var=False)
+    # ts: int = Field(0, init_var=False)
+    internal_pts: int | None = Field(0, alias="pts")
+    internal_ts: int | None = Field(0, alias="ts")
     pinned_message_id: int = -1
+
+    @property
+    def ts(self) -> int:
+        if isinstance(self.internal_ts, int):
+            return self.internal_ts
+        raise ValueError(f"Excepted integer, got {type(self.internal_ts)}")
+
+    @property
+    def pts(self) -> int:
+        if isinstance(self.internal_pts, int) or self.internal_pts is None:
+            return self.internal_pts
+        raise ValueError(f"Excepted integer, got {type(self.internal_pts)}")
 
     @property
     def blacklist(self) -> set[str | int]:
         return _drl_blacklist(self.blacklist_ or b"")
 
+    @field_validator("internal_ts", "internal_pts")
+    @classmethod
+    def check_ts_pts(cls, value) -> int:
+        if isinstance(value, int):
+            return value
+        if value is None:
+            return 0
+        raise TypeError(f"Unknown type, excepted None or int, got {type(value)}.")
+
     @field_validator("vk_token")
     @classmethod
     def check_vk_token(cls, value) -> str:
-        if not isinstance(value, str):
+        if not isinstance(value, (str, bytes)):
             raise TypeError(f"Excepted string, not {type(value)}!")
 
-        if value.startswith("vk."):
-            return value
-
-        return decrypt_string(value)
+        value = decrypt_string(value)
+        return value
         # return _drl_blacklist(self.blacklist_ or b"")
 
 
@@ -55,7 +77,7 @@ async def init_db():
     blacklist BLOB,
     pts INTEGER,
     ts INTEGER
-    )"""
+    )""",
         )
         await con.commit()
 
@@ -92,14 +114,12 @@ async def _get_user(tg_id: int, default: Any = _UNSET) -> UserInfo: ...
 async def _get_user[T](tg_id: int, default: T | Any = _UNSET) -> UserInfo | T:
     async with aiosqlite.connect(DB_PATH) as con:
         cur = await con.cursor()
-        await cur.execute(
-            f"""SELECT * FROM {TABLE_NAME} WHERE tg_id=?""", (tg_id,)
-        )
+        await cur.execute(f"""SELECT * FROM {TABLE_NAME} WHERE tg_id=?""", (tg_id,))
         raw = await cur.fetchone()  # : tuple | None
 
     if raw is None and default is _UNSET:
         raise KeyError(f"Didn't found user with id = {tg_id}")
-    elif raw is None:
+    if raw is None:
         return default
 
     user = parse_user(raw)
@@ -109,9 +129,7 @@ async def _get_user[T](tg_id: int, default: T | Any = _UNSET) -> UserInfo | T:
 async def _get_users() -> list[UserInfo]:
     async with aiosqlite.connect(DB_PATH) as con:
         cur = await con.cursor()
-        await cur.execute(
-            f"""SELECT {",".join(USER_KEYS)} FROM {TABLE_NAME}""", ()
-        )
+        await cur.execute(f"""SELECT {",".join(USER_KEYS)} FROM {TABLE_NAME}""", ())
         result_: Any = await cur.fetchall()
     result = list(result_) if result_ is not None else list()
 
@@ -149,7 +167,7 @@ async def _update_user(
     async with aiosqlite.connect(DB_PATH) as con:
         cur = await con.cursor()
         await cur.execute(
-            f"""UPDATE {TABLE_NAME} SET {", ".join("{}=?".format(x) for x in values.keys())} WHERE tg_id=?""",
+            f"""UPDATE {TABLE_NAME} SET {", ".join(f"{x}=?" for x in values)} WHERE tg_id=?""",
             (
                 *values.values(),
                 tg_id,
@@ -174,9 +192,7 @@ def _srl_blacklist(items: str | int | Iterable[str | int]) -> bytes:
     if len(str(items)) == 0:
         return b""
     items = [items] if isinstance(items, (str, int)) else items
-    return gzip.compress(
-        _BLACKLIST_SEP.join(str(i) for i in items).encode("utf-8")
-    )
+    return gzip.compress(_BLACKLIST_SEP.join(str(i) for i in items).encode("utf-8"))
 
 
 def _drl_blacklist(item: bytes) -> set[str | int]:
@@ -201,14 +217,13 @@ async def _set_blacklist(tg_id: int, items: Iterable[str | int]) -> None:
             ),
         )
         await con.commit()
-    return None
 
 
 async def _get_blacklist(tg_id: int) -> None | set[str | int]:
     async with aiosqlite.connect(DB_PATH) as con:
         cur = await con.cursor()
         await cur.execute(
-            f"""SELECT blacklist FROM {TABLE_NAME} WHERE tg_id=?""", (tg_id,)
+            f"""SELECT blacklist FROM {TABLE_NAME} WHERE tg_id=?""", (tg_id,),
         )
         result = await cur.fetchone()  # : tuple[bytes] | None
     to_return: set[str | int] | None = (
@@ -221,13 +236,11 @@ async def _get_token(tg_id: int) -> None | str:
     async with aiosqlite.connect(DB_PATH) as con:
         cur = await con.cursor()
         await cur.execute(
-            f"""SELECT vk_token FROM {TABLE_NAME} WHERE tg_id=?""", (tg_id,)
+            f"""SELECT vk_token FROM {TABLE_NAME} WHERE tg_id=?""", (tg_id,),
         )
         result = await cur.fetchone()  # : tuple[str] | None
     to_return_ = tuple(result) if result is not None else None
-    to_return: str | None = (
-        to_return_[0] if isinstance(to_return_, tuple) else None
-    )
+    to_return: str | None = to_return_[0] if isinstance(to_return_, tuple) else None
     token = decrypt_string(to_return)
     if not token:
         raise ValueError("Got empty token!")
@@ -275,11 +288,10 @@ async def _set_state(tg_id: int, polling_state: bool) -> None:
             ),
         )
         await con.commit()
-    return None
 
 
 async def _get_longpoll_state(tg_id: int) -> tuple[bool, int, int] | None:
-    """returns (polling_state, pts, ts) or None"""
+    """Returns (polling_state, pts, ts) or None"""
     async with aiosqlite.connect(DB_PATH) as con:
         cur = await con.cursor()
         await cur.execute(
@@ -293,7 +305,7 @@ async def _get_longpoll_state(tg_id: int) -> tuple[bool, int, int] | None:
 
 
 async def _set_longpoll_state(
-    tg_id: int, polling_state: bool, pts: int, ts: int
+    tg_id: int, polling_state: bool, pts: int, ts: int,
 ) -> None:
     async with aiosqlite.connect(DB_PATH) as con:
         cur = await con.cursor()
@@ -313,7 +325,7 @@ async def _set_longpoll_state(
 
 
 async def _get_polling_state(tg_id: int) -> bool | None:
-    """returns polling_state or None"""
+    """Returns polling_state or None"""
     async with aiosqlite.connect(DB_PATH) as con:
         cur = await con.cursor()
         await cur.execute(
@@ -356,9 +368,7 @@ class UserSettingsManager:
             return await _get_state(self.parent.tg_id)
 
         async def set(self, value: bool):
-            return await _set_state(
-                tg_id=self.parent.tg_id, polling_state=value
-            )
+            return await _set_state(tg_id=self.parent.tg_id, polling_state=value)
 
     class LongPollingStateManager(BaseManager):
         async def get(self):
@@ -366,7 +376,7 @@ class UserSettingsManager:
 
         async def set(self, value: bool, pts: int, ts: int):
             return await _set_longpoll_state(
-                tg_id=self.parent.tg_id, polling_state=value, pts=pts, ts=ts
+                tg_id=self.parent.tg_id, polling_state=value, pts=pts, ts=ts,
             )
 
     class PollingStateManager(StateManager):
@@ -375,7 +385,7 @@ class UserSettingsManager:
 
         async def set(self, value: bool):
             return await _set_polling_state(
-                tg_id=self.parent.tg_id, polling_state=value
+                tg_id=self.parent.tg_id, polling_state=value,
             )
 
     class TokenManager(BaseManager):

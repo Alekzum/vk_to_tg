@@ -1,14 +1,16 @@
-from typing import cast, List, Optional
 import datetime
+from typing import Optional, cast
+
+from pydantic import BaseModel, Field
+
 from .attachments import Attachment
 from .enums import MessageActionType
-from pydantic import BaseModel, Field
 
 
 class Reaction(BaseModel):
     reaction_id: int
     count: int
-    user_ids: List[int]
+    user_ids: list[int]
 
 
 class Photo(BaseModel):
@@ -24,7 +26,7 @@ class BaseMessageAction(BaseModel):
 # With user
 class BaseMessageActionWithUser(BaseMessageAction):
     member_id: int
-    email: Optional[str] = None
+    email: str | None = None
 
 
 class MessageActionChatInviteUser(BaseMessageActionWithUser): ...
@@ -39,12 +41,12 @@ class BaseMessageActionWithMessage(BaseMessageAction):
 
 
 class MessageActionChatPinMessage(
-    BaseMessageActionWithUser, BaseMessageActionWithMessage
+    BaseMessageActionWithUser, BaseMessageActionWithMessage,
 ): ...
 
 
 class MessageActionChatUnpinMessage(
-    BaseMessageActionWithUser, BaseMessageActionWithMessage
+    BaseMessageActionWithUser, BaseMessageActionWithMessage,
 ): ...
 
 
@@ -95,11 +97,11 @@ class MessageAction(
 
 class MessageAction_(BaseModel):
     type: MessageActionType
-    message: Optional[str] = None
-    member_id_: Optional[int] = Field(None, alias="member_id")
-    text_: Optional[str] = Field(None, alias="text")
-    email_: Optional[str] = Field(None, alias="email")
-    photo_: Optional[dict] = Field(None, alias="photo")
+    message: str | None = None
+    member_id_: int | None = Field(None, alias="member_id")
+    text_: str | None = Field(None, alias="text")
+    email_: str | None = Field(None, alias="email")
+    photo_: dict | None = Field(None, alias="photo")
 
     @property
     def photo(self) -> None | Photo:
@@ -115,7 +117,7 @@ class MessageAction_(BaseModel):
                 return None
         if self.type != MessageActionType.CHAT_INVITE_USER:
             return None
-        email = cast(str, self.email_)
+        email = cast("str", self.email_)
         return email
 
     @property
@@ -125,7 +127,7 @@ class MessageAction_(BaseModel):
             MessageActionType.CHAT_TITLE_UPDATE,
         }:
             raise AttributeError("Unknown attribute")
-        text = cast(str, self.text_)
+        text = cast("str", self.text_)
         return text
 
     @property
@@ -137,17 +139,17 @@ class MessageAction_(BaseModel):
             MessageActionType.CHAT_UNPIN_MESSAGE,
         }:
             return None
-        member_id = cast(int, self.member_id_)
+        member_id = cast("int", self.member_id_)
         return member_id
 
 
 class BaseMessage(BaseModel):
-    attachments: List[Attachment]
+    attachments: list[Attachment]
     text: str
     conversation_message_id: int
     from_id: int
-    forwarded_messages: List["ForwardMessage"] = Field(
-        alias="fwd_messages", default_factory=lambda: list()
+    forwarded_messages: list["ForwardMessage"] = Field(
+        alias="fwd_messages", default_factory=lambda: list(),
     )
     reply_message: Optional["ReplyMessage"] = None
 
@@ -191,7 +193,7 @@ class Button(BaseModel):
 
 class Keyboard(BaseModel):
     one_time: bool
-    buttons: List[List[Button]]
+    buttons: list[list[Button]]
     author_id: int
     inline: bool
 
@@ -205,9 +207,9 @@ class Message(ReplyMessage):
     out: int
     important: bool
     is_hidden: bool
-    random_id: Optional[int] = None
-    action: Optional[MessageAction_ | MessageAction] = None
-    reactions: Optional[List[Reaction]] = None
-    last_reaction_id: Optional[int] = None
-    update_time: Optional[int] = None
-    keyboard: Optional[Keyboard] = None
+    random_id: int | None = None
+    action: MessageAction_ | MessageAction | None = None
+    reactions: list[Reaction] | None = None
+    last_reaction_id: int | None = None
+    update_time: int | None = None
+    keyboard: Keyboard | None = None

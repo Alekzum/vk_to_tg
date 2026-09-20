@@ -1,9 +1,7 @@
-from . import telegram_bot
-from . import vk_bot
-from . import interface
+from . import interface, telegram_bot, vk_bot
 
 __all__ = [
+    "interface",
     "telegram_bot",
     "vk_bot",
-    "interface",
 ]

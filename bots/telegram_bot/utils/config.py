@@ -1,5 +1,6 @@
-import dotenv
 import os
+
+import dotenv
 
 
 def get_token() -> str:

@@ -1,13 +1,13 @@
 import asyncio
+
 from requests.exceptions import ConnectionError, Timeout
+from structlog import getLogger
 
 from utils.config import Config
-from utils.my_logging import getLogger
 from utils.interface.vk_interface import get_last_vk_id
 
 from .vk_api import VKApi, get_vk_api
 from .vk_api.raw import AsyncVkLongPoll, VkLongpollMode
-
 
 # MY_CONFIG = MyConfig(OWNER_ID)
 logger = getLogger(__name__)
@@ -16,7 +16,7 @@ WAIT_TIME = 10
 
 
 async def save_longpoll_info(
-    chat_id: int, ts: int | None = None, pts: int | None = None, log=True
+    chat_id: int, ts: int | None = None, pts: int | None = None, log=True,
 ):
     config = Config(chat_id)
     await config.load_values()
@@ -31,7 +31,7 @@ async def save_longpoll_info(
 
 
 async def load_longpoll_info(
-    chat_id: int, default_ts: int | None = None, default_pts: int | None = None
+    chat_id: int, default_ts: int | None = None, default_pts: int | None = None,
 ):
     try:
         config = Config(chat_id)
@@ -53,11 +53,11 @@ async def get_client_and_longpoll(
 
     # token = config._ACCESS_TOKEN
     # vk_client = AsyncVkApi(token=token)
-    vk_client = await get_vk_api(chat_id)
+    vk = await get_vk_api(chat_id)
     while True:
         try:
             vk_longpoll = AsyncVkLongPoll(
-                vk_client.api,
+                vk.api,
                 wait=WAIT_TIME,
                 preload_messages=True,
                 mode=(
@@ -81,12 +81,12 @@ async def get_client_and_longpoll(
         else:
             break
 
-    return vk_client, vk_longpoll
+    return vk, vk_longpoll
 
 
 __all__ = [
-    "get_last_vk_id",
-    "save_longpoll_info",
-    "load_longpoll_info",
     "get_client_and_longpoll",
+    "get_last_vk_id",
+    "load_longpoll_info",
+    "save_longpoll_info",
 ]

@@ -1,27 +1,31 @@
+import datetime
 import html
 import json
 import re
-from typing import Callable, Awaitable, Any
+from collections.abc import Awaitable, Callable
+from typing import Any
 
-from vk_api.longpoll import Event
+from structlog import getLogger
 from vk_api.exceptions import ApiError
+from vk_api.longpoll import Event
 
-from utils.vk_api import VKApi
 from utils.config import CHATS_BLACKLIST
+from utils.interface.vk_interface import add_pair, get_tg_id, get_vk_id
+from utils.vk_api import VKApi
 from utils.vk_api.cache import CacheMethods
 from utils.vk_api.classes import (
-    Message,
     Attachment,
     ForwardMessage,
+    Message,
     ReplyMessage,
 )
 from utils.vk_api.classes.messages import MessageAction, MessageActionType
-from utils.my_logging import getLogger
-from utils.interface.vk_interface import get_tg_id, get_vk_id, add_pair
+
+type attachment_func_return_type = str | tuple[str, str]
 
 
 async def get_dialog_string(
-    message: Message, api: VKApi, include_msg_id=False
+    message: Message, api: VKApi, include_msg_id: bool = False,
 ) -> str:
     """Returns message's dialog info
     - full info example: [ЛС] [Dialog Title / Sender Full Name] (ID:123123123)
@@ -44,12 +48,12 @@ async def get_dialog_string(
         mark = "[ЛС] "
 
     try:
-        chat = await api.get_dialog(peer_id)
+        chat = await cache.get_dialog(peer_id)
     except ApiError as ex:
         logger.warning(f"catch {ex}")
         chat = "*unknown*"
 
-    sender = await api.get_dialog(sender_id)
+    sender = await cache.get_dialog(sender_id)
     text = f"{mark}[{chat} / {sender}]" + (
         " (ID:{event.message_id})" if include_msg_id else ""
     )
@@ -57,6 +61,7 @@ async def get_dialog_string(
 
 
 async def action_to_string(action: MessageAction, api: VKApi) -> str:
+    cache = CacheMethods(api)
     chat_photo_update = "Обновил фото беседы"
     chat_photo_remove = "Убрал фото беседы"
     chat_create = "Создал беседу с названием «{action.text}»"
@@ -64,13 +69,11 @@ async def action_to_string(action: MessageAction, api: VKApi) -> str:
 
     async def chat_invite_user():
         assert action.member_id is not None
-        return (
-            f"Приглашен {action.email or await api.get_user(action.member_id)}"
-        )
+        return f"Приглашен {action.email or await cache.get_user(action.member_id)}"
 
     async def chat_kick_user():
         assert action.member_id is not None
-        return f"Выгнан {action.email or await api.get_user(action.member_id)}"
+        return f"Выгнан {action.email or await cache.get_user(action.member_id)}"
 
     chat_pin_message = "Закрепил/а сообщение {action.message}"
     chat_unpin_message = "Открепил сообщение"
@@ -101,7 +104,7 @@ async def action_to_string(action: MessageAction, api: VKApi) -> str:
     return result_str
 
 
-def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
+async def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
     """Return media's url and this type"""
 
     def clean_url(url: str) -> str:
@@ -115,154 +118,242 @@ def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
         for chunk in iter(raw_chunks.split("&")):
             argument = chunk.split("=")[0]
             if argument in arguments_to_replace:
-                url_result += (
-                    argument + "=" + arguments_to_replace[argument] + "&"
-                )
+                url_result += argument + "=" + arguments_to_replace[argument] + "&"
                 continue
             url_result += chunk + "&"
         return url_result
 
-    def russify_attachment(attachment_info: tuple[str, str]) -> tuple[str, str]:
-        """Translate media type to Russian
+    # NOTE: is russify_attachment needed?
+    # def russify_attachment(attachment_info: tuple[str, str]) -> tuple[str, str]:
+    #     """Translate media type to Russian
 
-        Args:
-            attachment_info (tuple[str, str]): attachment's url and type
+    #     Args:
+    #         attachment_info (tuple[str, str]): attachment's url and type
 
-        Returns:
-            tuple[str,str]: attachment with _maybe_ translated media type
-        """
-        # logger.info(f"{attachment_info = }")
-        attachment_url, attachment_type = attachment_info
-        converting: dict[str, dict[str, str] | str] = dict(
-            photo="фото",
-            video="видео",
-            graffiti="граффити",
-            audio="аудио",
-            audio_message="голосовое сообщение",
-            doc="документ",
-            link="ссылка",
-            market="товар",
-            market_album="подборка товаров",
-            wall="запись на стене",
-            wall_reply="комментарий на стене",
-            sticker="стикер",
-            gift="подарок",
-            call=dict(
-                video="видео-звонок",
-                audio="звонок",
-                canceled_by_initiator="завершён инициатором на этапе дозвона",
-                canceled_by_receiver="завершён получателем на этапе дозвона",
-                reached="состоялся и завершён любой стороной",
-            ),
-        )
-        item_name = attachment_type.split(" ")[0]
-        russified_type = converting.get(item_name, item_name)
+    #     Returns:
+    #         tuple[str,str]: attachment with _maybe_ translated media type
+    #     """
+    #     # logger.info(f"{attachment_info = }")
+    #     attachment_url, attachment_type = attachment_info
+    #     # NOTE: attachment to russian mapping
+    #     converting: dict[str, dict[str, str] | str] = dict(
+    #         photo="фото",
+    #         video="видео",
+    #         graffiti="граффити",
+    #         audio="аудио",
+    #         audio_message="голосовое сообщение",
+    #         doc="документ",
+    #         link="ссылка",
+    #         market="товар",
+    #         market_album="подборка товаров",
+    #         wall="запись на стене",
+    #         wall_reply="комментарий на стене",
+    #         sticker="стикер",
+    #         gift="подарок",
+    #         call=dict(
+    #             video="видео-звонок",
+    #             audio="звонок",
+    #             canceled_by_initiator="завершён инициатором на этапе дозвона",
+    #             canceled_by_receiver="завершён получателем на этапе дозвона",
+    #             reached="состоялся и завершён любой стороной",
+    #         ),
+    #         poll="опрос",
+    #     )
+    #     item_name = attachment_type.split(" ")[0]
+    #     russified_type = converting.get(item_name, item_name)
 
-        if isinstance(russified_type, str):
-            convert_dict = {"attachment_type": russified_type}
-        else:
-            convert_dict = russified_type
+    #     if isinstance(russified_type, str):
+    #         convert_dict = {"attachment_type": russified_type}
+    #     else:
+    #         convert_dict = russified_type
 
-        russified_type = " ".join(
-            x
-            for i in attachment_type.split(" ")
-            if (x := convert_dict.get(i, i))
-        )
+    #     russified_type = " ".join(
+    #         x
+    #         for i in attachment_type.split(" ")
+    #         if (x := convert_dict.get(i, i))
+    #     )
 
-        return attachment_url, russified_type
+    #     return attachment_url, russified_type
 
     attachment_type: str = attachment.type
     media: dict[str, Any] = attachment.raw[attachment_type]
     """shorthand for attachment.type[IDX].ATTACHMENT_TYPE"""
 
-    def default():
-        return ("", f"""•Неизвестное вложение {attachment_type!r}•""")
+    async def get_url() -> attachment_func_return_type:
+        return media["url"]
 
-    translate_dict: dict[str, Callable[[], str | tuple[str, str]]] = {}
+    audio = get_url
+    graffiti = get_url
+    link = get_url
+
+    async def default() -> attachment_func_return_type:
+        return (
+            str(media.get("url", "")),
+            f"""•Неизвестное вложение {attachment_type!r}•""",
+        )
+
+    async def photo() -> attachment_func_return_type:
+        if "orig_photo" in media:
+            return str(media["orig_photo"]["url"]), "фото"
+
+        sizes = [
+            photo_["url"]
+            for photo_ in sorted(
+                media.get("sizes", []),
+                key=lambda x: x["height"],
+                reverse=True,
+            )
+            if photo_["type"] in ["w", "z", "x"]
+        ]
+        if sizes:
+            return sizes[0], "фото"
+        return (
+            f"https://vk.com/photo{media.get('owner_id', '???')}_{media.get('id', '???')}",
+            "неизвестное фото",
+        )
+
+    async def video() -> attachment_func_return_type:
+        return media["player"], f'видео "{media["title"]}"'
+
+    async def doc() -> attachment_func_return_type:
+        return (media["url"], f'Документ "{media["title"]}"')
+
+    async def market() -> attachment_func_return_type:
+        return media["market_url"], f'Товар "{media["title"]}"'
+
+    async def market_album() -> attachment_func_return_type:
+        return (
+            "",
+            f'Подборка товаров " {media["title"]}", id владельца: {media["owner_id"]}',
+        )
+
+    async def wall_reply() -> attachment_func_return_type:
+        return (
+            f"https://vk.com/wall{media['owner_id']}_{media['post_id']}?reply={media['id']}",
+            f"Комментарий на стене №{media['id']} от пользователя №{media['owner_id']}",
+        )
+
+    async def sticker() -> attachment_func_return_type:
+        return media["images"][-1]["url"], "Стикер"
+
+    async def gift() -> attachment_func_return_type:
+        return media["thumb_256"], "Подарок"
+
+    async def audio_message() -> attachment_func_return_type:
+        return media["link_mp3"], "Голосовое сообщение"
+
+    async def wall() -> attachment_func_return_type:
+        return f"https://vk.com/wall{media['from_id']}_{media['id']}", "Стена"
+
+    async def call() -> attachment_func_return_type:
+        call_type = "Видео-звонок" if media["video"] else "Звонок"
+        suffix = {
+            "canceled_by_initiator": "завершён инициатором на этапе дозвона",
+            "canceled_by_receiver": "завершён получателем на этапе дозвона",
+            "reached": "состоялся и завершён любой стороной",
+        }[media["state"]]
+        return "", f"{call_type} {suffix}" if suffix else call_type
+
+    async def poll():
+        """Format poll to this look:\n
+        Анонимный опрос "Тест" от 12312312 - переголосовать нельзя, до 2000-01-01 00:00:00\n
+        \\- Вариант 1\n
+        \\- Вариант 2\n
+        Проголосовало человек: 4
+
+        Публичный опрос "Тест"\n
+        \\- Вариант 3\n
+        \\- Вариант 4\n
+        """
+        # NOTE: options separated by " ⋅ " in VK
+
+        poll_type: str = (
+            "{type} опрос «{media[question]}» от {media[author_id]}".format(
+                type="Анонимный" if media["anonymous"] else "Публичный",
+                media=media,
+            )
+        )
+
+        no_revote: str | None = (
+            "переголосовать нельзя" if media["disable_unvote"] else None
+        )
+        time_limited: str | None = (
+            f"до {datetime.datetime.fromtimestamp(media['end_date'])!s}"
+            if media["end_date"]
+            else None
+        )
+
+        additional_info: list[str | None] = [no_revote, time_limited]
+        info: str = ", ".join([x for x in additional_info if x is not None])
+        answer_numbers = media["votes"]
+
+        answers = " - " + "\n - ".join(x["text"] for x in media["answers"])
+
+        if info:
+            prefix = f"{poll_type} - {info}"
+        else:
+            prefix = f"{poll_type}"
+
+        if answer_numbers:
+            suffix = f"Проголосовало человек: {answer_numbers}"
+        else:
+            suffix = ""
+
+        # NOTE: господи боже мой, универсальная ссылка вида `vk.com/{media_type}{media_author_id}_{media_id}`???
+        link = f"vk.com/poll{media['author_id']}_{media['id']}"
+
+        return link, f"{prefix}\n{answers}\n{suffix}".strip()
+
+    # NOTE: attachment to text mapping
+    translate_dict: dict[str, Callable[[], Awaitable[attachment_func_return_type]]] = {}
     """Значение словаря (ссылка-на-медиа, тип-медиа) | ссылка-на-медиа"""
     translate_dict.update(
         dict(
-            photo=lambda: (
-                ((x := media.get("orig_photo", {}).get("url")) and [x])
-                or [
-                    photo_["url"]
-                    for photo_ in sorted(
-                        media.get("sizes", []),
-                        key=lambda x: x["height"],
-                        reverse=True,
-                    )
-                    if photo_["type"] in ["w", "z", "x"]
-                ]
-                or [
-                    f"https://vk.com/photo{media.get('owner_id', '???')}_{media.get('id', '???')}"
-                ]
-            )[0],
-            video=lambda: media.get("url", (media["player"], media["title"])),
-            audio=lambda: media["url"],
-            doc=lambda: (media["url"], f"{media['title']} (document)"),
-            market=lambda: f"Артикул: {media['sku']}",
-            market_album=lambda: (
-                f"Название: {media['title']}, id владельца: {media['owner_id']}"
-            ),
-            wall_reply=lambda: (
-                f"№{media['id']} от пользователя №{media['owner_id']}"
-            ),
-            sticker=lambda: media["images"][-1]["url"],
-            gift=lambda: media["thumb_256"],
-            audio_message=lambda: media["link_mp3"],
-            wall=lambda: f"https://vk.com/wall{media['from_id']}_{media['id']}",
-            graffiti=lambda: media["url"],
-            link=lambda: media["url"],
-            call=lambda: (
-                "",
-                " ".join(
-                    (
-                        i
-                        for i in [
-                            "call",
-                            media["video"] and "video" or "audio",
-                            media["state"],
-                        ]
-                        if i
-                    )
-                ),
-            ),
-        )
+            photo=photo,
+            video=video,
+            audio=audio,
+            doc=doc,
+            market=market,
+            market_album=market_album,
+            wall_reply=wall_reply,
+            sticker=sticker,
+            gift=gift,
+            audio_message=audio_message,
+            wall=wall,
+            graffiti=graffiti,
+            link=link,
+            call=call,
+            poll=poll,
+        ),
     )
-    aliases = {
-        "audio-message": lambda: (
-            (
-                r[0]
-                if isinstance(r := translate_dict["audio_message"](), tuple)
-                else r
-            ),
-            "audio_message",
-        ),
-        "gift-item": lambda: (
-            (r[0] if isinstance(r := translate_dict["gift"](), tuple) else r),
-            "gift",
-        ),
+    aliases: dict[str, Callable[[], Awaitable[attachment_func_return_type]]] = {
+        "audio-message": audio_message,
+        "gift-item": gift,
     }
     translate_dict.update(aliases)
 
     try:
         callback = translate_dict.get(attachment_type, default)
-        result: str | tuple[str, str] = callback()
-    except KeyError as ex:
+        result: str | tuple[str, str] = await callback()
+    except KeyError:
         result = ("", f"""•Неизвестное вложение {attachment_type!r}•""")
-        logger.error(f"Didn't get {ex.args[0]}. {attachment=}, {media=}")
+        logger.exception("Didn't get item")
+        # {ex.args[0]}. {attachment=}, {media=}")
 
     if isinstance(result, str):
         url = clean_url(result)
-        result = (url, attachment_type)
+        to_return = (url, attachment_type)
 
-    elif isinstance(result, tuple):
+    elif isinstance(result, tuple):  # pyright: ignore[reportUnnecessaryIsInstance]
         url, attachment_type = result
-        url = clean_url(url)
-        result = (url, attachment_type)
+        url: str = clean_url(url)
+        to_return = (url, attachment_type)
+    else:
+        raise TypeError(f"Unknown type {type(result)}!")
 
-    result = russify_attachment(result)
-    return result
+    # NOTE: is russify_attachment needed?
+    # to_return = russify_attachment(to_return)
+    return to_return
 
 
 SEP = "\n * "
@@ -279,7 +370,7 @@ async def parse_message(message: Message, api: VKApi, text_depth: int) -> str:
     """
     text = html.unescape(message.text) or "*нет текста*"
 
-    to_add = []
+    to_add: list[str] = []
     action: None | MessageAction = getattr(message, "action", None)
     if action:
         action_str = await action_to_string(action, api)
@@ -288,7 +379,7 @@ async def parse_message(message: Message, api: VKApi, text_depth: int) -> str:
 
     if text_depth:
         await check_attached_messages(message, to_add, api, text_depth)
-    to_add.extend(check_attachments(message))
+    to_add.extend(await check_attachments(message))
 
     if text_depth:
         msg_url = get_message_url(message)
@@ -303,16 +394,16 @@ async def parse_message(message: Message, api: VKApi, text_depth: int) -> str:
     return message_string
 
 
-def check_attachments(
+async def check_attachments(
     message: Message | ForwardMessage | ReplyMessage,
     to_add: list[str] | None = None,
-):
-    """return something like ["&lt;a href="url">something&lt;/a>", "&lt;a href="url">something2&lt;/a>"]"""
+) -> list[str]:
+    """Return something like ["&lt;a href="url">something&lt;/a>", "&lt;a href="url">something2&lt;/a>"]"""
     attachments = message.attachments
     to_add = to_add or list()
-    tmp_list = list()
+    tmp_list: list[str] = list()
     for attachment in attachments:
-        url, type_str = get_attachment_info(attachment)
+        url, type_str = await get_attachment_info(attachment)
         tmp_list.append(f'<a href="{url}">{type_str}</a>' if url else type_str)
         # if url:
         #     tmp_list.append(f'!test! <a href="{url}">{type_str}</a>')
@@ -323,43 +414,42 @@ def check_attachments(
 
 
 async def parse_forwarded_messages(
-    api: VKApi, forwarded_messages: list[ForwardMessage], text_depth=3
+    api: VKApi, forwarded_messages: list[ForwardMessage], text_depth: int = 3,
 ) -> str:
     cache = CacheMethods(api)
     fwd_list: list[str] = []
     for fwd in forwarded_messages:
         tmp_list_: list[str] = list()
-        attachments = check_attachments(fwd, tmp_list_)
+        attachments = await check_attachments(fwd, tmp_list_)
         if (rtm := fwd.reply_message) and text_depth:
-            rtm_str = await parse_replied_message(
-                api, rtm, text_depth=text_depth
-            )
+            rtm_str = await parse_replied_message(api, rtm, text_depth=text_depth)
             attachments.append(
-                f"С ответом на сообщение:<blockquote expandable>{rtm_str.replace(SEP, '\n | ')}</blockquote>"
+                "С ответом на сообщение:<blockquote expandable>"
+                + rtm_str.replace(SEP, "\n | ")
+                + "</blockquote>",
             )
         elif rtm:
-            attachments.append([f'<a href="{rtm.link}">Сообщение</a>'])
+            attachments.append(f'<a href="{rtm.link}">Сообщение</a>')
 
         if (fwd_msgs := fwd.forwarded_messages) and text_depth:
             fwd_str = await parse_forwarded_messages(
-                api, fwd_msgs, text_depth=text_depth - 1
+                api, fwd_msgs, text_depth=text_depth - 1,
             )
             attachments.append(
-                f"С пересланными сообщениями:<blockquote expandable>{fwd_str.replace(SEP, '\n | ')}</blockquote>"
+                "С пересланными сообщениями:<blockquote expandable>"
+                + fwd_str.replace(SEP, "\n | ")
+                + "</blockquote>",
             )
-            # attachments.extend(["С пересланными сообщениями:"] + fwd_str.split(SEP))
 
         elif fwd_msgs:
             attachments.append("С пересланными сообщениями...")
 
         attachments_str = SEP.join(attachments)
-        user = await api.get_user(fwd.from_id)
+        user = await cache.get_user(fwd.from_id)
 
         fwd_list.append(f"{user}: {fwd.text}\n{attachments_str}")
 
-    fwd_string = SEP.join(
-        [("\n" + fwd_).replace("\n", SEP) for fwd_ in fwd_list]
-    )
+    fwd_string = SEP.join([("\n" + fwd_).replace("\n", SEP) for fwd_ in fwd_list])
     return fwd_string
 
 
@@ -368,8 +458,9 @@ async def parse_replied_message(
     reply_to_message: ReplyMessage,
     text_depth: bool | int = False,
 ) -> str:
+    cache = CacheMethods(api)
     reply_message_normal = Message.model_validate(
-        await api.get_message(reply_to_message.id)
+        await cache.get_message(reply_to_message.id),
     )
     rtm = await parse_message(
         reply_message_normal,
@@ -381,7 +472,7 @@ async def parse_replied_message(
 
 
 async def check_attached_messages(
-    message: Message, to_add: list[str], api: VKApi, text_depth: int
+    message: Message, to_add: list[str], api: VKApi, text_depth: int,
 ) -> None:
     if text_depth == 0:
         return
@@ -392,12 +483,14 @@ async def check_attached_messages(
             reply_to_message,
             text_depth=(1 if text_depth >= 0 else text_depth - 1),
         )
-        rtm_string = f"С ответом на сообщение:<blockquote expandable>{rtm_str}</blockquote>"
+        rtm_string = (
+            f"С ответом на сообщение:<blockquote expandable>{rtm_str}</blockquote>"
+        )
         to_add.append(rtm_string)
 
     if forwarded_messages := message.forwarded_messages:
         fwd_string = await parse_forwarded_messages(
-            api, forwarded_messages, text_depth=text_depth - 1
+            api, forwarded_messages, text_depth=text_depth - 1,
         )
         forwarded_string = f"С пересланными сообщениями: <blockquote expandable>{fwd_string}</blockquote>"
         to_add.append(forwarded_string)
@@ -406,14 +499,14 @@ async def check_attached_messages(
 async def parse_event(
     event: Event,
     api: VKApi,
-    text_depth=-1,
+    text_depth: int = -1,
 ) -> tuple[str, bool]:
     """Return output and chat_is_in_blocklist"""
     cache = CacheMethods(api)
-    msg = await api.get_message(event.message_id)
+    msg = await cache.get_message(event.message_id)
     message = Message.model_validate(msg)
     text = await parse_message(message, api, text_depth)
-    conversation = await api.get_dialog(message.peer_id)
+    conversation = await cache.get_dialog(message.peer_id)
     is_in_blocklist = conversation in CHATS_BLACKLIST
     return text, is_in_blocklist
 
@@ -480,19 +573,19 @@ async def parse_event(
 #     return Photo(**{})
 
 
-__all__ = ["get_tg_id", "get_vk_id", "add_pair"]
+__all__ = ["add_pair", "get_tg_id", "get_vk_id"]
 logger = getLogger(__name__)
 
 
 URL_RE = re.compile(
     r"https?:\/\/(?:www\.)?"
     r"[-a-zA-Z0-9@:%._\+~#=]{2,256}\.[a-z]{2,4}\b"
-    r"(?:[-a-zA-Z0-9@:%_\+.~#?&//=]*)"
+    r"(?:[-a-zA-Z0-9@:%_\+.~#?&//=]*)",
 )
 
 
 def beautify_print(
-    obj: Event | Any, indent: int | None = 4, need_to_print=True
+    obj: Event | Any, indent: int | None = 4, need_to_print: bool = True,
 ) -> str:
     string = json.dumps(
         obj,
@@ -518,6 +611,7 @@ def get_pair_for_dict(event: Event) -> tuple[int, int] | None:
 
     Returns:
         tuple[int, int] | None: Result key
+
     """
     peer_id: int | None = getattr(event, "peer_id", None)
     msg_id: int | None = getattr(event, "message_id", None)
@@ -548,7 +642,7 @@ def get_message_url(thing: Event | Message) -> str:
     peer_id = thing.peer_id
     if isinstance(thing, Message):
         msg_id = thing.conversation_message_id
-    elif isinstance(thing, Event):
+    elif isinstance(thing, Event):  # pyright: ignore[reportUnnecessaryIsInstance]
         msg_id = thing.message_id
     else:
         raise TypeError(f"I dont know about {type(thing)}!")
@@ -580,9 +674,8 @@ def find_first_message_media_url(text: str) -> str:
     ```
     it's should be url to `photo2`
     """
-    #
     links_in_msg = "\n".join(
-        (x for x in text.splitlines() if x.strip().startswith("* <a"))
+        x for x in text.splitlines() if x.strip().startswith("* <a")
     )
 
     links = URL_RE.findall(links_in_msg)

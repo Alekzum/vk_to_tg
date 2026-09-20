@@ -1,6 +1,7 @@
-from pydantic import BaseModel
-from typing import Any, List, Optional
 import datetime
+from typing import Any
+
+from pydantic import BaseModel
 
 
 class Image(BaseModel):
@@ -14,8 +15,8 @@ class Sticker(BaseModel):
     sticker_id: int
     product_id: int
     is_allowed: bool
-    images: List[Image]
-    images_with_background: List[Image]
+    images: list[Image]
+    images_with_background: list[Image]
 
 
 class AudioMessage(BaseModel):
@@ -27,7 +28,7 @@ class AudioMessage(BaseModel):
     access_key: str
     transcript: str
     transcript_state: str
-    waveform: List[int]
+    waveform: list[int]
 
 
 class Size(BaseModel):
@@ -49,12 +50,12 @@ class Photo(BaseModel):
     date: datetime.datetime
     id: int
     owner_id: int
-    sizes: List[Size]
+    sizes: list[Size]
     text: str
     user_id: int
-    web_view_token: Optional[str] = None
+    web_view_token: str | None = None
     has_tags: bool
-    orig_photo: Optional[OrigPhoto] = None
+    orig_photo: OrigPhoto | None = None
 
 
 class PhotoById(BaseModel):
@@ -66,9 +67,9 @@ class PhotoById(BaseModel):
     date: datetime.datetime
     has_tags: bool
     thumb_hash: str
-    sizes: List[Size]
-    width: Optional[int] = None
-    height: Optional[int] = None
+    sizes: list[Size]
+    width: int | None = None
+    height: int | None = None
 
 
 class Link(BaseModel):
@@ -82,8 +83,8 @@ class Link(BaseModel):
 
 class Attachment(BaseModel):
     type: str
-    raw: dict
-    media: Optional[Sticker | AudioMessage | Link | Photo | Any] = None
+    raw: dict[str, Any]
+    media: Sticker | AudioMessage | Link | Photo | Any | None = None
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any):
         super().__init__(type=kwargs["type"], raw=kwargs, media=kwargs[kwargs["type"]])

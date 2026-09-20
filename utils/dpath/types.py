@@ -1,5 +1,6 @@
+from collections.abc import Callable, MutableMapping, Sequence
 from enum import IntFlag, auto
-from typing import Union, Any, Callable, Sequence, Tuple, List, Optional, MutableMapping
+from typing import Any, Union
 
 
 class ListIndex(int):
@@ -9,7 +10,7 @@ class ListIndex(int):
         if value >= list_length:
             raise TypeError(
                 f"Tried to initiate a {cls.__name__} with a value ({value}) "
-                f"greater than the provided max value ({list_length})"
+                f"greater than the provided max value ({list_length})",
             )
 
         obj = super().__new__(cls, value)
@@ -58,10 +59,10 @@ Glob = Union[str, Sequence[str]]
 Path = Union[str, Sequence[PathSegment]]
 """Type alias for path parameters."""
 
-Hints = Sequence[Tuple[PathSegment, type]]
+Hints = Sequence[tuple[PathSegment, type]]
 """Type alias for creator function hint sequences."""
 
-Creator = Callable[[Union[MutableMapping, List], Path, int, Optional[Hints]], None]
+Creator = Callable[[MutableMapping | list, Path, int, Hints | None], None]
 """Type alias for creator functions.
 
 Example creator function signature:

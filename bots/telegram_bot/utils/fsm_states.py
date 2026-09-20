@@ -30,6 +30,7 @@ class TGSettingStates(StatesGroup):
     class Blacklist(StatesGroup):
         SELECT = State()
         CONFIRM = State()
+
     class ResetSavedData(StatesGroup):
         CONFIRM = State()
         PROCESSING = State()

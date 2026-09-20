@@ -2,42 +2,41 @@
 from __future__ import annotations
 
 __all__ = [
-    "new",
-    "delete",
-    "set",
-    "get",
-    "values",
-    "search",
-    "merge",
-    "exceptions",
-    "options",
-    "segments",
-    "types",
-    "version",
-    "MergeType",
-    "PathSegment",
+    "Creator",
     "Filter",
     "Glob",
-    "Path",
     "Hints",
-    "Creator",
+    "MergeType",
+    "Path",
+    "PathSegment",
+    "delete",
+    "exceptions",
+    "get",
+    "merge",
+    "new",
+    "options",
+    "search",
+    "segments",
+    "set",
+    "types",
+    "values",
+    "version",
 ]
 
-from collections.abc import MutableMapping, MutableSequence
-from typing import Union, List, Any, Callable, Optional
+from collections.abc import Callable, MutableMapping, MutableSequence
+from typing import Any, List, Optional, Union
 
-from . import segments, options
+from . import options, segments
 from .exceptions import InvalidKeyName, PathNotFound
-from .types import MergeType, PathSegment, Creator, Filter, Glob, Path, Hints
+from .types import Creator, Filter, Glob, Hints, MergeType, Path, PathSegment
 
 _DEFAULT_SENTINEL = object()
 
 
 def _split_path(
-    path: Path, separator: Optional[str] = "/"
-) -> Union[List[PathSegment], PathSegment]:
-    """
-    Given a path and separator, return a tuple of segments. If path is
+    path: Path, separator: str | None = "/",
+) -> list[PathSegment] | PathSegment:
+    """Given a path and separator, return a tuple of segments. If path is
     already a non-leaf thing, return it.
 
     Note that a string path with the separator at index[0] will have the
@@ -60,8 +59,7 @@ def new(
     separator="/",
     creator: Creator | None = None,
 ) -> MutableMapping:
-    """
-    Set the element at the terminus of path to value, and create
+    """Set the element at the terminus of path to value, and create
     it if it does not exist (as opposed to 'set' that can only
     change existing keys).
 
@@ -85,8 +83,7 @@ def delete(
     separator="/",
     afilter: Filter | None = None,
 ) -> int:
-    """
-    Given a obj, delete all elements that match the glob.
+    """Given a obj, delete all elements that match the glob.
 
     Returns the number of deleted objects. Raises PathNotFound if no paths are
     found to delete.
@@ -111,28 +108,27 @@ def delete(
             if isinstance(parent, MutableMapping):
                 del parent[key]
 
+            # Handle sequence types
+            # TODO: Consider cases where type isn't a simple list (e.g. set)
+
+            elif len(parent) - 1 == key:
+                # Removing the last element of a sequence. It can be
+                # truly removed without affecting the ordering of
+                # remaining items.
+                #
+                # Note: In order to achieve proper behavior we are
+                # relying on the reverse iteration of
+                # non-dictionaries from segments.kvs().
+                # Otherwise we'd be unable to delete all the tails
+                # of a list and end up with None values when we
+                # don't need them.
+                del parent[key]
+
             else:
-                # Handle sequence types
-                # TODO: Consider cases where type isn't a simple list (e.g. set)
-
-                if len(parent) - 1 == key:
-                    # Removing the last element of a sequence. It can be
-                    # truly removed without affecting the ordering of
-                    # remaining items.
-                    #
-                    # Note: In order to achieve proper behavior we are
-                    # relying on the reverse iteration of
-                    # non-dictionaries from segments.kvs().
-                    # Otherwise we'd be unable to delete all the tails
-                    # of a list and end up with None values when we
-                    # don't need them.
-                    del parent[key]
-
-                else:
-                    # This key can't be removed completely because it
-                    # would affect the order of items that remain in our
-                    # result.
-                    parent[key] = None
+                # This key can't be removed completely because it
+                # would affect the order of items that remain in our
+                # result.
+                parent[key] = None
 
             counter[0] += 1
 
@@ -150,8 +146,7 @@ def set(
     separator="/",
     afilter: Filter | None = None,
 ) -> int:
-    """
-    Given a path glob, set all existing elements in the document
+    """Given a path glob, set all existing elements in the document
     to the given value. Returns the number of elements changed.
     """
     globlist = _split_path(glob, separator)
@@ -179,9 +174,8 @@ def get(
     glob: Glob,
     separator="/",
     default: Any = _DEFAULT_SENTINEL,
-) -> Union[MutableMapping, object, Callable]:
-    """
-    Given an object which contains only one possible match for the given glob,
+) -> MutableMapping | object | Callable:
+    """Given an object which contains only one possible match for the given glob,
     return the value for the leaf matching the given glob.
     If the glob is not found and a default is provided,
     the default is returned.
@@ -189,7 +183,7 @@ def get(
     If more than one leaf matches the glob, ValueError is raised. If the glob is
     not found and a default is not provided, KeyError is raised.
     """
-    if isinstance(glob, str) and glob == "/" or len(glob) == 0:
+    if (isinstance(glob, str) and glob == "/") or len(glob) == 0:
         return obj
 
     globlist = _split_path(glob, separator)
@@ -209,7 +203,7 @@ def get(
             return default
 
         raise KeyError(glob)
-    elif len(results) > 1:
+    if len(results) > 1:
         raise ValueError(f"dpath.get() globs must match only one leaf: {glob}")
 
     return results[0]
@@ -222,8 +216,7 @@ def values(
     afilter: Filter | None = None,
     dirs=True,
 ):
-    """
-    Given an object and a path glob, return an array of all values which match
+    """Given an object and a path glob, return an array of all values which match
     the glob. The arguments to this function are identical to those of search().
     """
     yielded = True
@@ -239,20 +232,17 @@ def search(
     afilter: Filter | None = None,
     dirs=True,
 ):
-    """
-    Given a path glob, return a dictionary containing all keys
+    """Given a path glob, return a dictionary containing all keys
     that matched the given glob.
 
     If 'yielded' is true, then a dictionary will not be returned.
     Instead, tuples will be yielded in the form of (path, value) for
     every element in the document that matched the glob.
     """
-
     split_glob = _split_path(glob, separator)
 
     def keeper(path, found):
-        """
-        Generalized test for use in both yielded and folded cases.
+        """Generalized test for use in both yielded and folded cases.
         Returns True if we want this result. Otherwise, returns False.
         """
         if not dirs and not segments.leaf(found):
@@ -271,15 +261,14 @@ def search(
                     yield separator.join(map(segments.int_str, path)), found
 
         return yielder()
-    else:
 
-        def f(obj, pair, result):
-            (path, found) = pair
+    def f(obj, pair, result):
+        (path, found) = pair
 
-            if keeper(path, found):
-                segments.set(result, path, found, hints=segments.types(obj, path))
+        if keeper(path, found):
+            segments.set(result, path, found, hints=segments.types(obj, path))
 
-        return segments.fold(obj, f, {})
+    return segments.fold(obj, f, {})
 
 
 def merge(
@@ -289,8 +278,7 @@ def merge(
     afilter: Filter | None = None,
     flags=MergeType.ADDITIVE,
 ):
-    """
-    Merge source into destination. Like dict.update() but performs deep
+    """Merge source into destination. Like dict.update() but performs deep
     merging.
 
     NOTE: This does not do a deep copy of the source object. Applying merge
@@ -339,7 +327,7 @@ def merge(
                 raise InvalidKeyName(
                     "Empty string keys not allowed without "
                     "dpath.options.ALLOW_EMPTY_STRING_KEYS=True: "
-                    f"{current_path}"
+                    f"{current_path}",
                 )
 
             # Validate src and dst types match.
@@ -351,7 +339,7 @@ def merge(
                     if tt != ft:
                         path = separator.join(current_path)
                         raise TypeError(
-                            f"Cannot merge objects of type {tt} and {ft} at {path}"
+                            f"Cannot merge objects of type {tt} and {ft} at {path}",
                         )
 
             # Path not present in destination, create it.

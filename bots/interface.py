@@ -1,15 +1,14 @@
-from os import environ as ENVIRON
 import re
-from typing import overload, Any
 from dataclasses import dataclass
 from functools import partial
+from os import environ as ENVIRON
+from typing import Any, overload
 
-from pyrogram import raw, types, enums, errors
+from pyrogram import enums, errors, raw, types
 from pyrogram.client import Client
+from structlog import getLogger
 
-from utils.config import Config, OWNER_ID
-from utils.my_logging import getLogger
-
+from utils.config import OWNER_ID, Config
 
 logger = getLogger(__name__)
 
@@ -17,7 +16,7 @@ logger = getLogger(__name__)
 URL_RE = re.compile(
     r"(https?:\/\/(www\.)?"
     r"[-a-zA-Z0-9@:%._\+~#=]{2,256}\.[a-z]{2,4}\b"
-    r"([-a-zA-Z0-9@:%_\+.~#?&//=]*))"
+    r"([-a-zA-Z0-9@:%_\+.~#?&//=]*))",
 )
 
 
@@ -29,9 +28,7 @@ class MyTelegram:
     tg: Client
     pinned_message_id: int = -1
 
-    def __init__(
-        self, chat_id: int = OWNER_ID, name="PyrogramVkontakteToTelegramBot"
-    ):
+    def __init__(self, chat_id: int = OWNER_ID, name="PyrogramVkontakteToTelegramBot"):
         self.config = cfg = Config(chat_id)
 
         self.chat_id = chat_id
@@ -45,7 +42,7 @@ class MyTelegram:
             parse_mode=enums.ParseMode.HTML,
         )
 
-        setattr(MyTelegram, "tg", self.tg)
+        MyTelegram.tg = self.tg
 
     async def init(self) -> None:
         tg = self.tg
@@ -67,11 +64,9 @@ class MyTelegram:
     @overload
     async def get_messages(self, message_ids: int) -> types.Message: ...
     @overload
+    async def get_messages(self, message_ids: list[int]) -> list[types.Message]: ...
     async def get_messages(
-        self, message_ids: list[int]
-    ) -> list[types.Message]: ...
-    async def get_messages(
-        self, message_ids: int | list[int]
+        self, message_ids: int | list[int],
     ) -> types.Message | list[types.Message]:
         msg = await self.tg.get_messages(
             chat_id=self.chat_id,
@@ -103,9 +98,7 @@ class MyTelegram:
         entities = len(parsed["entities"] or [])
         m = 4000
         if message > m or entities > 50:
-            chunks = (
-                text[x * m : ((x + 1) * m)] for x in range(len(text) // m)
-            )
+            chunks = (text[x * m : ((x + 1) * m)] for x in range(len(text) // m))
             msg = None
             for chunk in chunks:
                 msg = await self.send_text(
@@ -124,7 +117,7 @@ class MyTelegram:
             text=text,
             reply_parameters=reply_parameters,
             link_preview_options=types.LinkPreviewOptions(
-                url=find_url(text, index=link_preview_index)
+                url=find_url(text, index=link_preview_index),
             ),
         )
         if reply_markup:
@@ -160,7 +153,7 @@ class MyTelegram:
             text=text,
             reply_markup=reply_markup,
             link_preview_options=types.LinkPreviewOptions(
-                url=find_url(text, index=link_preview_index)
+                url=find_url(text, index=link_preview_index),
             ),
         )
         if isinstance(msg, bool):
@@ -181,11 +174,11 @@ class MyTelegram:
         return msg
 
     async def edit_pinned_text(
-        self, text: str, reply_markup: Any = None, link_preview_index: int = 0
+        self, text: str, reply_markup: Any = None, link_preview_index: int = 0,
     ):
         async def _edit_pinned_text(msg: types.Message):
             if msg.text == text:
-                return
+                return None
             try:
                 return await self.edit_text(
                     msg_id=msg.id,
@@ -195,15 +188,15 @@ class MyTelegram:
                 )
             except errors.MessageNotModified:
                 logger.debug(
-                    "Pinned message contains same content", 
-                    chat_id=self.chat_id, 
-                    pinned_message_id=self.pinned_message_id
+                    "Pinned message contains same content",
+                    chat_id=self.chat_id,
+                    pinned_message_id=self.pinned_message_id,
                 )
-                return
+                return None
 
         if self.pinned_message_id != -1:
             msg = await self.tg.get_messages(
-                chat_id=self.chat_id, message_ids=self.pinned_message_id
+                chat_id=self.chat_id, message_ids=self.pinned_message_id,
             )
             if msg is not None:
                 return await _edit_pinned_text(msg)
@@ -221,9 +214,7 @@ class MyTelegram:
         await msg.pin(both_sides=True, disable_notification=True)
         self.config.pinned_message_id = self.pinned_message_id = msg.id
         await self.config.save_variables()
-        logger.debug(
-            "saved config for pinned_message_id", pinned_message_id=msg.id
-        )
+        logger.debug("saved config for pinned_message_id", pinned_message_id=msg.id)
         return msg
 
     async def stop(self):

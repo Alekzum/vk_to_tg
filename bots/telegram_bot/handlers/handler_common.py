@@ -1,16 +1,23 @@
 import traceback
 
-from aiogram import Router, Bot, types
+from aiogram import Bot, Router, types
 from aiogram.filters import Command, StateFilter
 from aiogram.utils import formatting
-from aiogram_dialog import BgManagerFactory, Dialog, Window, DialogManager, StartMode, ShowMode
-from aiogram_dialog.widgets.common import BaseWidget
-from aiogram_dialog.widgets.text import Const
-from aiogram_dialog.widgets.kbd import Next, Start
+from aiogram_dialog import (
+    BgManagerFactory,
+    Dialog,
+    DialogManager,
+    ShowMode,
+    StartMode,
+    Window,
+)
 from aiogram_dialog.api.exceptions import NoContextError
+from aiogram_dialog.widgets.common import BaseWidget
+from aiogram_dialog.widgets.kbd import Next, Start
+from aiogram_dialog.widgets.text import Const
+from structlog import getLogger
 
 from bots.telegram_bot.handlers.handler_vk import start_polls, stop_polls
-from utils.my_logging import getLogger
 from utils.config import OWNER_ID
 
 from ..utils import (
@@ -20,17 +27,16 @@ from ..utils import (
 from ..utils.fsm_states import (
     TGCommonStates,
     TGEchoStates,
-    VKBotStates,
     TGSettingStates,
+    VKBotStates,
 )
-
 
 logger = getLogger(__name__)
 rt = Router(name=__name__)
 
 
 async def echo_action(
-    message: types.Message, _: BaseWidget, dialog_manager: DialogManager
+    message: types.Message, _: BaseWidget, dialog_manager: DialogManager,
 ):
     dialog_manager.show_mode = ShowMode.EDIT
     await message.copy_to(message.chat.id)
@@ -39,7 +45,7 @@ async def echo_action(
 common_dialog = Dialog(
     Window(
         Const(
-            "Привет! Я мультифункциональный бот (пока что, потом просто бот для ВК)."
+            "Привет! Я мультифункциональный бот (пока что, потом просто бот для ВК).",
         ),
         Next(
             Const("И что?"),
@@ -54,7 +60,7 @@ common_dialog = Dialog(
                 "Начать получать сообщения из ВК",
                 "Использовать меня, как эхо-бота (повторять сообщения)",
                 "Поменять настройки (Например токен для ВК)",
-            ).as_html()
+            ).as_html(),
         ),
         Start(
             text=Const("Начать получать сообщения"),
@@ -81,9 +87,7 @@ common_dialog = Dialog(
 
 @rt.error()
 async def error_handler(error: types.ErrorEvent, bot: Bot):
-    logger.critical(
-        "Critical error caused by %s", error.exception, exc_info=True
-    )
+    logger.critical("Critical error caused by %s", error.exception, exc_info=True)
 
     error_str = "".join(traceback.format_exception(error.exception, limit=3))
     await send_message_in_chunks(bot, OWNER_ID, error_str)

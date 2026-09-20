@@ -1,7 +1,4 @@
-from . import handlers
-from . import utils
 # from . import classes
-from . import main
+from . import handlers, main, utils
 
-
-__all__ = ["handlers", "utils", "main"]
+__all__ = ["handlers", "main", "utils"]

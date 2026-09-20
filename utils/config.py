@@ -1,16 +1,15 @@
 from __future__ import annotations
 
 import inspect
+import os
 import pathlib
 import sqlite3
-import os
-from functools import wraps
 from dataclasses import dataclass
+from functools import wraps
 from typing import Any, Literal, TypeVar, overload
 
 import dotenv
-
-from utils.my_logging import getLogger
+from structlog import getLogger
 
 from .interface.user_settings import DB_PATH, UserSettingsManager
 
@@ -28,7 +27,7 @@ OWNER_ID = int(
         ".env",
         "OWNER_ID",
         input("Введите ваш ID в телеграм (https://t.me/my_id_bot в помощь): "),
-    )[2]
+    )[2],
 )
 
 
@@ -38,11 +37,11 @@ ENTIRES4FUNCS = Literal["BOT_TOKEN",]
 UNSET = object()
 
 
-def wrap_loaded_checker(self: "Config"):
+def wrap_loaded_checker(self: Config):
     def check():
         if not self._is_loaded:
             raise RuntimeError(
-                f"Need to {type(self).__name__}.load_values() before using this function!"
+                f"Need to {type(self).__name__}.load_values() before using this function!",
             )
 
     def check_for_loaded(func):
@@ -119,7 +118,7 @@ class Config:
         return f"""<Config {self.chat_id=}"""
 
     def __repr__(self):
-        return f"""utils.classes.Config({["{}={}".format(n, getattr(self, n)) for n in self._entries]})"""
+        return f"""utils.classes.Config({[f"{n}={getattr(self, n)}" for n in self._entries]})"""
 
     def __del__(self):
         self._connector.close()
@@ -156,17 +155,13 @@ class Config:
     # def get_variable(self, variable_name: Literal["ACCESS_TOKEN"]) -> str: ...
     # @overload
     # def get_variable(self, variable_name: Literal["NEED_UPDATE"]) -> bool: ...
-    def get_variable(self: "Config", variable_name: ENTIRES4FUNCS):
+    def get_variable(self: Config, variable_name: ENTIRES4FUNCS):
         if not isinstance(variable_name, str) and isinstance(self, Config):
-            raise TypeError(
-                f"Variable name must be str, not {type(variable_name)}!"
-            )
+            raise TypeError(f"Variable name must be str, not {type(variable_name)}!")
 
         match variable_name:
             case "BOT_TOKEN":
-                return os.environ.get("BOT_TOKEN") or self.update_variable(
-                    "BOT_TOKEN"
-                )
+                return os.environ.get("BOT_TOKEN") or self.update_variable("BOT_TOKEN")
 
             case _:
                 raise KeyError('Need one of these values: "BOT_TOKEN"')
@@ -193,7 +188,7 @@ class Config:
         match variable_name:
             case "BOT_TOKEN":
                 self._BOT_TOKEN = input(
-                    "Введите токен своего бота (может быть найден у https://t.me/botfather): "
+                    "Введите токен своего бота (может быть найден у https://t.me/botfather): ",
                 )
                 dotenv.set_key(dot_env_file, "BOT_TOKEN", self._BOT_TOKEN)
                 return self._BOT_TOKEN

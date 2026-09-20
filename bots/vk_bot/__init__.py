@@ -1,14 +1,11 @@
+from .. import vk_utils
+from . import handlers, main
 from .main import handle
-from .. import vk_utils
-from . import main
-from .. import vk_utils
-from . import handlers
-
 
 __all__ = [
     "handle",
-    "vk_utils",
+    "handlers",
     "main",
     "vk_utils",
-    "handlers",
+    "vk_utils",
 ]

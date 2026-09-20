@@ -1,19 +1,19 @@
-from typing import Any, Dict, Optional, Mapping
-import aiosqlite
-import sqlite3
-import pickle
 import json
+import pickle
+import sqlite3
+from collections.abc import Mapping
+from typing import Any
 
+import aiosqlite
+from aiogram.fsm.state import State
 from aiogram.fsm.storage.base import (
     BaseStorage,
-    StorageKey,
-    StateType,
     DefaultKeyBuilder,
     KeyBuilder,
+    StateType,
+    StorageKey,
 )
-from aiogram.fsm.state import State
-
-from utils.my_logging import getLogger
+from structlog import getLogger
 
 logger = getLogger(__name__)
 
@@ -23,10 +23,9 @@ class AioSQLStorage(BaseStorage):
         self,
         db_path: str = "fsm_storage.db",
         serializing_method: str = "pickle",
-        key_builder: Optional[KeyBuilder] = None,
+        key_builder: KeyBuilder | None = None,
     ) -> None:
-        """
-        You can point a database path. It will be 'fsm_storage.db' for default.
+        """You can point a database path. It will be 'fsm_storage.db' for default.
         It's possible to choose serializing method: 'pickle' (default) or 'json'.
         If you change serializing method, you should delete existing database,
         and start a new one. 'Pickle' is slower than 'json', but it can serialize
@@ -36,7 +35,7 @@ class AioSQLStorage(BaseStorage):
         self._init_db(db_path)
 
         self.key_builder = key_builder or DefaultKeyBuilder(
-            with_bot_id=True, with_destiny=True
+            with_bot_id=True, with_destiny=True,
         )
         self._db_path = db_path
         self._ser_m = serializing_method
@@ -51,39 +50,34 @@ class AioSQLStorage(BaseStorage):
     def _init_db(self, db_path):
         with sqlite3.connect(db_path) as con:
             con.execute(
-                "CREATE TABLE IF NOT EXISTS fsm_data (key TEXT PRIMARY KEY, state TEXT, data TEXT)"
+                "CREATE TABLE IF NOT EXISTS fsm_data (key TEXT PRIMARY KEY, state TEXT, data TEXT)",
             )
             con.commit()
 
     def _key(self, key: StorageKey) -> str:
-        """
-        Create a key for every unique user, chat and bot
+        """Create a key for every unique user, chat and bot
         """
         result_string = self.key_builder.build(key)
         return result_string
 
     def _ser(self, obj: object) -> str | bytes | None:
-        """
-        Serialize object
+        """Serialize object
         """
         if self._ser_m == "json":
             return json.dumps(obj)
 
         return pickle.dumps(obj)
 
-    def _dsr(self, obj) -> Dict[str, Any]:
+    def _dsr(self, obj) -> dict[str, Any]:
+        """Deserialize object
         """
-        Deserialize object
-        """
-
         if self._ser_m == "json":
             return json.loads(obj) or {}
 
         return pickle.loads(obj) or {}
 
     async def set_state(self, key: StorageKey, state: StateType = None) -> None:
-        """
-        Set state for specified key
+        """Set state for specified key
 
         :param key: storage key
         :param state: new state
@@ -99,9 +93,8 @@ class AioSQLStorage(BaseStorage):
             )
             await con.commit()
 
-    async def get_state(self, key: StorageKey) -> Optional[str]:
-        """
-        Get key state
+    async def get_state(self, key: StorageKey) -> str | None:
+        """Get key state
 
         :param key: storage key
         :return: current state
@@ -115,12 +108,10 @@ class AioSQLStorage(BaseStorage):
 
         if s_state and len(s_state) > 0:
             return s_state[0]
-        else:
-            return None
+        return None
 
     async def set_data(self, key: StorageKey, data: Mapping[str, Any]) -> None:
-        """
-        Write data (replace)
+        """Write data (replace)
 
         :param key: storage key
         :param data: new data
@@ -136,9 +127,8 @@ class AioSQLStorage(BaseStorage):
             )
             await con.commit()
 
-    async def get_data(self, key: StorageKey) -> Dict[str, Any]:
-        """
-        Get current data for key
+    async def get_data(self, key: StorageKey) -> dict[str, Any]:
+        """Get current data for key
 
         :param key: storage key
         :return: current data
@@ -155,7 +145,5 @@ class AioSQLStorage(BaseStorage):
         return self._dsr(s_data[0])
 
     async def close(self) -> None:
+        """Close storage (database connection, file or etc.)
         """
-        Close storage (database connection, file or etc.)
-        """
-        pass

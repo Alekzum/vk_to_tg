@@ -25,7 +25,7 @@ def decrypt(token: bytes) -> bytes:
 def get_bytes(string: str | bytes) -> bytes:
     if isinstance(string, bytes):
         return string
-    elif isinstance(string, str):
+    if isinstance(string, str):
         return string.encode("utf-8")
     raise TypeError(f"Unknown type {type(string)}!")
 
@@ -59,7 +59,7 @@ def test(string: str) -> None:
 
     print(
         f"decrypt: \n{result_decrypt} \n({type(result_decrypt)})\n\n"
-        f"encrypt: \n{result_encrypt} \n({type(result_encrypt)})"
+        f"encrypt: \n{result_encrypt} \n({type(result_encrypt)})",
     )
 
 

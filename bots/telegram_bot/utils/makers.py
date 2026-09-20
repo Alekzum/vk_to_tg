@@ -1,10 +1,13 @@
 import pathlib
-from aiogram.client.default import DefaultBotProperties
+
 from aiogram import Bot, Dispatcher
+from aiogram.client.default import DefaultBotProperties
 from aiogram_dialog import setup_dialogs
-from bots.telegram_bot.utils.middlewares import CooldownMiddleware
+
 from bots.telegram_bot.utils.aiosqlitestore import AioSQLStorage
-from utils.config import Config, OWNER_ID
+from bots.telegram_bot.utils.middlewares import CooldownMiddleware
+from utils.config import OWNER_ID, Config
+
 from .routers import get_rt
 
 

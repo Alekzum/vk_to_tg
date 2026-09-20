@@ -1,21 +1,20 @@
 # meta
 from abc import ABCMeta, abstractmethod
+from collections.abc import Callable, Sequence
+from inspect import iscoroutinefunction
 from typing import (
-    Protocol,
-    Sequence,
-    overload,
-    Callable,
     Any,
     Literal,
+    Protocol,
+    overload,
 )
-from inspect import iscoroutinefunction
 
 import structlog
 
 from utils.interface.user_settings import UserSettingsManager
 
-from .raw import AsyncVkApi
 from . import classes
+from .raw import AsyncVkApi
 
 
 def log_wrap(
@@ -120,12 +119,10 @@ class VKApiMeta[MT = MessageMeta](metaclass=ABCMeta):
     @overload
     async def get_message(self, message_ids: int) -> MT | None: ...
     @overload
-    async def get_message(
-        self, message_ids: Sequence[int]
-    ) -> Sequence[MT | None]: ...
+    async def get_message(self, message_ids: Sequence[int]) -> Sequence[MT | None]: ...
     @abstractmethod
     async def get_message(
-        self, message_ids: int | Sequence[int]
+        self, message_ids: int | Sequence[int],
     ) -> Sequence[MT | None] | MT | None: ...
 
     @abstractmethod
@@ -172,9 +169,7 @@ class VKApi(VKApiMeta):
     ) -> str:
         if dialog_type == "email":
             dialog_type = "chat"
-        return await self.cache.get_dialog(
-            peer_id=peer_id, dialog_type=dialog_type
-        )
+        return await self.cache.get_dialog(peer_id=peer_id, dialog_type=dialog_type)
         return await get_dialog_name(api=self, dialog_id=peer_id)
 
     async def get_conversation(self, peer_id: int) -> dict[str, Any] | int:
@@ -184,10 +179,10 @@ class VKApi(VKApiMeta):
     async def get_message(self, message_ids: int) -> classes.Message | None: ...
     @overload
     async def get_message(
-        self, message_ids: Sequence[int]
+        self, message_ids: Sequence[int],
     ) -> list[classes.Message | None]: ...
     async def get_message(
-        self, message_ids: int | Sequence[int]
+        self, message_ids: int | Sequence[int],
     ) -> list[classes.Message | None] | classes.Message | None:
         if isinstance(message_ids, int):
             return await self.cache.get_message(message_id=message_ids)
@@ -210,7 +205,7 @@ async def get_dialog_name(api: VKApiMeta[Any], dialog_id: int) -> str:
         raise TypeError(f"Excepted integer, not {type(dialog_id)}!")
     if dialog_id > 2000000000:
         return await api.get_chat(dialog_id)
-    elif dialog_id > 0:
+    if dialog_id > 0:
         return await api.get_user(dialog_id)
     return await api.get_group(dialog_id)
 
@@ -224,4 +219,4 @@ async def get_vk_api(user_id: int):
 logger: structlog.typing.FilteringBoundLogger = structlog.get_logger(__name__)
 
 
-__all__ = ["get_vk_api", "VKApi"]
+__all__ = ["VKApi", "get_vk_api"]

@@ -1,7 +1,7 @@
-from io import BytesIO
 from html import escape
+from io import BytesIO
 
-from utils.my_logging import getLogger
+from structlog import getLogger
 
 from .interface import MyTelegram
 
@@ -27,7 +27,7 @@ async def send_to_tg(
         )
     blocks = [
         text[block_size * i : block_size * (i + 1)]
-        for i in range(0, (len(text) // block_size) + 1)
+        for i in range((len(text) // block_size) + 1)
     ]
 
     for block in blocks:

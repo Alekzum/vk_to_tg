@@ -1,7 +1,8 @@
+
+from pydantic import BaseModel
+
 from .conversations import Conversation
 from .messages import Message
-from pydantic import BaseModel
-from typing import List, Optional
 
 
 class GetConversationsItem(BaseModel):
@@ -11,8 +12,8 @@ class GetConversationsItem(BaseModel):
 
 class GetConversationsResponse(BaseModel):
     count: int
-    items: List[GetConversationsItem]
-    unread_count: Optional[int] = None
+    items: list[GetConversationsItem]
+    unread_count: int | None = None
 
 
 class GetConversations(BaseModel):

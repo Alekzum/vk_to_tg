@@ -1,9 +1,10 @@
-from typing import Literal, cast, Sequence
+from collections.abc import Sequence
+from typing import Literal, cast
+
 from pyrogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
 )
-
 
 INPUT_DATA_NAME = [
     "url",
@@ -47,7 +48,7 @@ def convert_(to_fill: INPUT_KEYS, text: str, fill_value: str) -> InlineKeyboardB
             return InlineKeyboardButton(text=text, switch_inline_query=fill_value)
         case "switch_inline_query_current_chat":
             return InlineKeyboardButton(
-                text=text, switch_inline_query_current_chat=fill_value
+                text=text, switch_inline_query_current_chat=fill_value,
             )
         case _:
             raise KeyError(f"Except one of {INPUT_KEYS.__args__}, not {to_fill!r}!")
@@ -57,14 +58,14 @@ def make_button_url(text: str, url: str) -> InlineKeyboardMarkup:
     """Make a single button with text and callback data"""
     # return InlineKeyboardBuilder().button(text=text, url=url).as_markup()
     return InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text=text, url=url)]]
+        inline_keyboard=[[InlineKeyboardButton(text=text, url=url)]],
     )
 
 
 def make_button(text: str, callback_data: str) -> InlineKeyboardMarkup:
     # return InlineKeyboardBuilder().button(text=text, callback_data=callback_data).as_markup()
     return InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text=text, callback_data=callback_data)]]
+        inline_keyboard=[[InlineKeyboardButton(text=text, callback_data=callback_data)]],
     )
 
 
@@ -80,8 +81,8 @@ def make_row(*items: dict[str, str] | tuple[str, str]) -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text=text, callback_data=data)
                 for item in items
                 for (text, data) in [parse_field(item)]
-            ]
-        ]
+            ],
+        ],
     )
 
 
@@ -96,7 +97,7 @@ def make_column(*items: VALID_FIELD) -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text=text, callback_data=data)]
             for item in items
             for (text, data) in [parse_field(item)]
-        ]
+        ],
     )
 
 
@@ -108,7 +109,7 @@ def make_keyboard(*items: Sequence[VALID_FIELD]) -> InlineKeyboardMarkup:
                 for (text, data) in row
             ]
             for row in items
-        ]
+        ],
     )
     # builder = InlineKeyboardBuilder()
     # for row in items:
@@ -160,7 +161,7 @@ def make_row_thing(*items: INPUT_THING_FIELD) -> InlineKeyboardMarkup:
     #     )
     # return builder.adjust(8).as_markup()
     return InlineKeyboardMarkup(
-        inline_keyboard=[[convert(text, pair) for (text, pair) in items]]
+        inline_keyboard=[[convert(text, pair) for (text, pair) in items]],
     )
 
 
@@ -182,7 +183,7 @@ def make_column_thing(*items: INPUT_THING_FIELD) -> InlineKeyboardMarkup:
     #     builder = builder.button(text=text, **{x: y for (x, y) in getattr(data, "items", lambda: [data])()})
     # return builder.adjust(1).as_markup()
     return InlineKeyboardMarkup(
-        inline_keyboard=[[convert(text, pair)] for (text, pair) in items]
+        inline_keyboard=[[convert(text, pair)] for (text, pair) in items],
     )
 
 
@@ -207,15 +208,15 @@ def make_keyboard_thing(*items: Sequence[INPUT_THING_FIELD]) -> InlineKeyboardMa
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [convert(text, pair) for (text, pair) in pairs] for pairs in items
-        ]
+        ],
     )
 
 
 def parse_field(item: VALID_FIELD) -> tuple[INPUT_KEYS, str]:
     if isinstance(item, tuple):
-        return cast(tuple[INPUT_KEYS, str], item)
-    elif isinstance(item, dict):
-        return cast(tuple[INPUT_KEYS, str], list(item.items())[0])
+        return cast("tuple[INPUT_KEYS, str]", item)
+    if isinstance(item, dict):
+        return cast("tuple[INPUT_KEYS, str]", list(item.items())[0])
     raise TypeError(f"Excepted tuple or dict, not {type(item)}")
 
 

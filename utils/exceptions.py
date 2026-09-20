@@ -1,10 +1,11 @@
-from typing import Any
-import traceback
 import asyncio
 import json
 import sys
-from utils.my_logging import getLogger
+import traceback
+from collections.abc import Coroutine
+from typing import Any, cast
 
+from structlog import getLogger
 
 IGNORE_FILES = {
     "aiogram",
@@ -14,13 +15,13 @@ IGNORE_FILES = {
 logger = getLogger(__name__)
 
 
-def asyncio_exception_handler(loop, context):
+def asyncio_exception_handler(loop: asyncio.AbstractEventLoop, context: dict[str, Any]):
     # log exception
     logger.error(f"{context['exception']}!")
 
 
 # callback func called for all tasks
-def helper_done_callback(task):
+def helper_done_callback(task: asyncio.Task[Any]):
     try:
         # get any exception raised
         ex = task.exception()
@@ -35,7 +36,7 @@ def helper_done_callback(task):
 
 
 # helper for creating all tasks
-def create_task_helper(coroutine, **kwargs):
+def create_task_helper(coroutine: Coroutine[Any, Any, Any], **kwargs: Any):
     # wrap and schedule the task
     task = asyncio.create_task(coroutine, **kwargs)
     # add custom callback to task
@@ -45,24 +46,30 @@ def create_task_helper(coroutine, **kwargs):
 
 
 def handle_exception(ex: Exception):
-    def format_key(k):
-        return (
-            str(k) if not (k is None or isinstance(k, (str, int, float, bool))) else k
-        )
+    def format_key(k: Any) -> str | None | int | float | bool:
+        return k if (k is None or isinstance(k, (str, int, float, bool))) else str(k)
 
-    def limit_string(obj):
+    def limit_string(obj: Any):
         return str(obj) if len(str(obj)) < 1000 else str(obj)[:999] + "…"
 
-    def format_dict(d):
+    def format_dict(d: Any) -> Any:
         return (
-            {format_key(k): format_dict(v) for (k, v) in d.items() if str(k)[0] != "_"}
+            {
+                format_key(k): format_dict(v)
+                for (k, v) in cast("dict[str, Any]", d.items())
+                if str(k)[0] != "_"
+            }
             if isinstance(d, dict)
             else limit_string(d)
         )
 
     trace = ex.__traceback__
     indent = 4
-    kwargs: dict[str, Any] = {"default":str, "ensure_ascii":False, "indent":indent}
+    kwargs: dict[str, Any] = {
+        "default": str,
+        "ensure_ascii": False,
+        "indent": indent,
+    }
     for tb, line in traceback.walk_tb(trace):
         if (
             any(i in tb.f_code.co_filename for i in IGNORE_FILES)

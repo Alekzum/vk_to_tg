@@ -1,7 +1,9 @@
-from typing import NamedTuple, Generator
 import pathlib
+from collections.abc import Generator
+from typing import NamedTuple
+
 import aiosqlite
-from utils.my_logging import getLogger
+from structlog import getLogger
 
 
 class MyPair(NamedTuple):
@@ -31,7 +33,7 @@ async def init_db():
     is_sferum INTEGER DEFAULT 0,
     is_read INTEGER DEFAULT 0,
     vk_peer_id INTEGER NOT NULL,
-)"""
+)""",
         )
         await con.commit()
 
@@ -61,7 +63,7 @@ async def add_pair(
 
 
 async def get_vk_id(
-    tg_msg_id: int, tg_chat_id: int, is_sferum: bool = False
+    tg_msg_id: int, tg_chat_id: int, is_sferum: bool = False,
 ) -> int | None:
     async with aiosqlite.connect(_DB_PATH) as con:
         cur = await con.cursor()
@@ -154,6 +156,7 @@ async def get_all_ids(tg_chat_id: int) -> Generator[MyPair]:
 
     Returns:
         list[MyPair]:
+
     """
     async with aiosqlite.connect(_DB_PATH) as con:
         cur = await con.cursor()

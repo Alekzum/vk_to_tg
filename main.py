@@ -1,20 +1,19 @@
 import asyncio
 import sys
+from typing import Any
 
+from my_logging import IS_LOUD, setup_loggers
+from structlog import getLogger
+
+from bots.telegram_bot.main import main as tg_bot_main
+from bots.vk_bot.handlers import load_caches
+from bots.vk_bot.main import main as vk_bot_main
 from utils.config import OWNER_ID
-from utils.my_logging import IS_LOUD, getLogger
 from utils.my_wraps import wrap_loggers
 from utils.vk_api.cache import Caches
 
-from bots.vk_bot.main import main as vk_bot_main
-from bots.vk_bot.handlers import load_caches
-from bots.telegram_bot.main import main as tg_bot_main
 
-
-logger = getLogger(__name__)
-
-
-async def checker(*tasks: asyncio.Task):
+async def checker(*tasks: asyncio.Task[Any]):
     while True:
         for task in tasks:
             if not task.done():
@@ -63,7 +62,7 @@ async def main():
         logger.info("task is cancelled")
     except KeyboardInterrupt:
         logger.info("task is quitted")
-    except Exception as ex:
+    except Exception:
         logger.info("Before error")
         raise
     finally:
@@ -80,6 +79,10 @@ async def main():
     #     raise ex
 
 
+logger = getLogger(__name__)
+
+
 if __name__ == "__main__":
+    setup_loggers(ignore_stacks=["aiogram_dialog"])
     logger.info("Запуск бота...")
     asyncio.run(main(), debug=bool(IS_LOUD))

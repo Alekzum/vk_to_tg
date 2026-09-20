@@ -1,14 +1,15 @@
-from abc import abstractmethod
 import json
-from typing import Sequence, Literal, Any, Optional
 import pathlib
 import pickle
+from abc import abstractmethod
+from collections.abc import Sequence
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError
+from structlog import getLogger
 
-from .vk_api import VKApi
 from .classes import Message
-from ..my_logging import getLogger
+from .vk_api import VKApi
 
 
 class CacheItem(BaseModel):
@@ -17,7 +18,7 @@ class CacheItem(BaseModel):
 
 
 class MemoryCache(BaseModel):
-    items: dict[int, CacheItem] = Field(default_factory=lambda: {})
+    items: dict[int, CacheItem] = Field(default_factory=dict)
 
     # @abstractmethod
     # def update(self, id: int, value: dict[str, Any]) -> None: ...
@@ -28,7 +29,7 @@ class MemoryCache(BaseModel):
 
 
 class MemoriesCache(BaseModel):
-    items: dict[int, CacheItem] = Field(default_factory=lambda: {})
+    items: dict[int, CacheItem] = Field(default_factory=dict)
 
     # @abstractmethod
     # def update(self, id: int, value: dict[str, Any]) -> None: ...
@@ -46,25 +47,22 @@ class CacheLambda(MemoryCache):
     @abstractmethod
     def api_args(self, id: int) -> dict[str, Any]: ...
 
-    def response_parser(
-        self, obj: Any, kwargs: dict[str, Any]
-    ) -> dict[str, Any]:
-        """full object from raw response"""
-
+    def response_parser(self, obj: Any, kwargs: dict[str, Any]) -> dict[str, Any]:
+        """Full object from raw response"""
         if isinstance(obj, list):
             return obj[0]
-        
+
         items = obj.get("items", None)
         if items:
             return obj["items"][0]
-        elif items is not None:  # ["items"] just empty
+        if items is not None:  # ["items"] just empty
             return {}
 
         return obj
 
     @abstractmethod
     def result_parser(self, result: dict[str, Any]) -> Any:
-        """something from full object"""
+        """Something from full object"""
         return result
 
     def update(self, id: int, value: dict[str, Any], TTL=5) -> None:
@@ -75,7 +73,7 @@ class CacheLambda(MemoryCache):
         kwargs = self.api_args(id)  # only one ID provided
 
         raw_info: Any = await api.api.get_api()._vk.method(
-            self.api_method, values=kwargs
+            self.api_method, values=kwargs,
         )
         logger.debug(
             "update info",
@@ -83,7 +81,7 @@ class CacheLambda(MemoryCache):
             id=id,
             raw_info=raw_info,
         )
-        checked_info  = self.response_parser(raw_info, kwargs)
+        checked_info = self.response_parser(raw_info, kwargs)
 
         if not checked_info:  # "if object deleted"
             if id not in self.items:
@@ -194,8 +192,8 @@ class MessageCache(CacheLambda):
 class Caches(BaseModel):
     caches_file: pathlib.Path = Field(
         default_factory=lambda: pathlib.Path(__file__).parent.joinpath(
-            "data", "cache_async_functions.pkl"
-        )
+            "data", "cache_async_functions.pkl",
+        ),
     )
     user_cache: UserCache
     """saving only title"""
@@ -220,7 +218,7 @@ class Caches(BaseModel):
 
     @classmethod
     def load_cache(cls):
-        instance: Optional[Caches] = getattr(Caches, "instance", None)
+        instance: Caches | None = getattr(Caches, "instance", None)
         if instance is not None:
             return instance
         tmp = cls._create_new()
@@ -234,7 +232,7 @@ class Caches(BaseModel):
         raw = cache_file.read_bytes()
         if not raw:
             logger.info("cache not found")
-            setattr(Caches, "instance", tmp)
+            Caches.instance = tmp
             return tmp
 
         logger.debug(
@@ -245,7 +243,7 @@ class Caches(BaseModel):
         loaded = pickle.loads(raw)
         logger.debug(
             "Got cache from file",
-            got_object=loaded,
+            got_raw_len=len(raw),
         )
 
         try:
@@ -253,18 +251,18 @@ class Caches(BaseModel):
         except Exception:
             logger.warning("Invalid cache, creating new...", exc_info=True)
             obj = cls._create_new()
-            setattr(Caches, "instance", obj)
+            Caches.instance = obj
             logger.debug("Creating new cache")
             return obj
 
         logger.debug(
             "Got cache from file",
-            got_result=loaded,
+            # got_result=loaded,
             # cache_file=cache_file.relative_to(pathlib.Path().absolute()),
         )
 
         logger.info("got old cache")
-        setattr(Caches, "instance", obj)
+        Caches.instance = obj
         return obj
 
     def save_cache(self):
@@ -329,16 +327,14 @@ class CacheMethods:
             return Message.model_validate_json(msg)
         except ValidationError:
             status, msg = await self.caches.message_cache.update_info(
-                self.api, id=message_id
+                self.api, id=message_id,
             )
 
         if not msg:
             return msg
         return Message.model_validate_json(msg)
 
-    async def get_messages(
-        self, message_ids: Sequence[int]
-    ) -> list[Message | None]:
+    async def get_messages(self, message_ids: Sequence[int]) -> list[Message | None]:
         raw_messages = [
             await self.caches.message_cache.get(api=self.api, id=message_id)
             for message_id in message_ids
@@ -356,9 +352,7 @@ class CacheMethods:
         return await self.caches.group_cache.get(self.api, group_id)
 
     async def get_conversation(self, peer_id: int) -> dict[str, Any] | int:
-        json_conversation = await self.caches.conversation_cache.get(
-            self.api, peer_id
-        )
+        json_conversation = await self.caches.conversation_cache.get(self.api, peer_id)
         return json.loads(json_conversation)
 
     async def get_dialog(
@@ -376,9 +370,9 @@ class CacheMethods:
         if dialog_type:
             if dialog_type == "user":
                 return await self.get_user(conversation_id)
-            elif dialog_type == "chat":
+            if dialog_type == "chat":
                 return await self.get_chat(conversation_id)
-            elif dialog_type == "group":
+            if dialog_type == "group":
                 return await self.get_group(conversation_id)
 
         if conversation_id > 2000000000:

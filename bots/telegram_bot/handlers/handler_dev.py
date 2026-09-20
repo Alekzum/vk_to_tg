@@ -1,17 +1,16 @@
-import json
 import html
+import json
 from typing import Any
 
-from aiogram import Router, F
-from aiogram.types import Message
+from aiogram import F, Router
 from aiogram.filters import Command, CommandObject
+from aiogram.types import Message
 from aiogram.utils import formatting
 from aiogram_dialog import DialogManager
 from aiogram_dialog.api.exceptions import NoContextError
+from structlog import getLogger
 
 from utils.config import OWNER_ID
-from utils.my_logging import getLogger
-
 
 logger = getLogger(__name__)
 rt = Router(name=__name__)
@@ -33,20 +32,13 @@ COMMANDS_DESCRIPTION: dict[str, str] = {
 
 HELP_TEXT = formatting.as_marked_section(
     'Доступные команды "разработчика"',
-    *[
-        formatting.as_key_value(f"/{k}", v)
-        for (k, v) in COMMANDS_DESCRIPTION.items()
-    ],
+    *[formatting.as_key_value(f"/{k}", v) for (k, v) in COMMANDS_DESCRIPTION.items()],
 ).as_html()
 
 
 def clear_dict(d: dict | Any, _depth=3) -> dict:
     return (
-        {
-            k: clear_dict(v, _depth - 1)
-            for (k, v) in d.copy().items()
-            if k[0] != "_"
-        }
+        {k: clear_dict(v, _depth - 1) for (k, v) in d.copy().items() if k[0] != "_"}
         if isinstance(d, dict) and _depth >= 1
         else d
     )
@@ -65,7 +57,7 @@ async def cancel_state(_: Message, dialog_manager: DialogManager):
 @rt.message(F.from_user.id.in_({OWNER_ID}), Command("get_key"))
 @rt.message(F.from_user.id.in_({OWNER_ID}), Command("del_key"))
 async def cmd_delete_data(
-    message: Message, dialog_manager: DialogManager, command: CommandObject
+    message: Message, dialog_manager: DialogManager, command: CommandObject,
 ):
     args = command.args
     if not args:
@@ -80,9 +72,7 @@ async def cmd_delete_data(
             obj = obj[parent]
         # await message.answer(f"{obj=}")
     except (KeyError, AttributeError) as ex:
-        return await message.answer(
-            f"невозможно найти этот путь из-за ошибки {ex}"
-        )
+        return await message.answer(f"невозможно найти этот путь из-за ошибки {ex}")
 
     match command.command:
         case "del_key":
@@ -92,7 +82,7 @@ async def cmd_delete_data(
         case "get_key":
             required_object = obj[last_object]
             await message.answer(
-                html.escape(f"{required_object=}, {required_object=!r}")
+                html.escape(f"{required_object=}, {required_object=!r}"),
             )
 
 
@@ -102,14 +92,14 @@ async def cmd_delete_data(
 @rt.message(F.from_user.id.in_({OWNER_ID}), Command("local_data"))
 @rt.message(F.from_user.id.in_({OWNER_ID}), Command("current_data"))
 async def cmd_data(
-    message: Message, dialog_manager: DialogManager, command: CommandObject
+    message: Message, dialog_manager: DialogManager, command: CommandObject,
 ):
     def make_dict(d: dict[Any, Any]) -> dict[Any, type]:
         return {k: type(v) for (k, v) in d.copy().items()}
 
     required_data: dict[str, dict[Any, Any]] = {
         "middleware_data": {
-            "middleware_data": make_dict(dialog_manager.middleware_data)
+            "middleware_data": make_dict(dialog_manager.middleware_data),
         },
         "dialog_data": {"dialog_data": make_dict(dialog_manager.dialog_data)},
         "global_data": {"global_data": make_dict(globals().copy())},
@@ -121,13 +111,9 @@ async def cmd_data(
     data = required_data[command.command]
     try:
         raw = html.escape(
-            json.dumps(
-                data, indent=4, ensure_ascii=False, sort_keys=True, default=str
-            )
+            json.dumps(data, indent=4, ensure_ascii=False, sort_keys=True, default=str),
         )
-        msgs = [
-            raw[4000 * i : 4000 * (i + 1)] for i in range(0, len(raw) // 2000)
-        ]
+        msgs = [raw[4000 * i : 4000 * (i + 1)] for i in range(len(raw) // 2000)]
         for msg in msgs:
             if not msg.strip():
                 continue
@@ -159,5 +145,5 @@ async def cmd_start(message: Message, dialog_manager: DialogManager):
         await message.answer("Ты сейчас не находишься в меню")
     except Exception as ex:  # type: ignore[broad-exception-caught]
         await message.answer(
-            f"Не удалось получить текущее состояние из-за ошибки {ex=}"
+            f"Не удалось получить текущее состояние из-за ошибки {ex=}",
         )

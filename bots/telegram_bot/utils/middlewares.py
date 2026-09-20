@@ -1,7 +1,9 @@
-from typing import Callable, Dict, Any, Awaitable, TypedDict, override
 import time
+from collections.abc import Awaitable, Callable
+from typing import Any, TypedDict, override
+
 from aiogram import BaseMiddleware
-from aiogram.types import CallbackQuery, TelegramObject, User, Chat
+from aiogram.types import CallbackQuery, Chat, TelegramObject, User
 
 
 class Translation(TypedDict):
@@ -12,7 +14,7 @@ class Translation(TypedDict):
 
 
 translations: dict[str, Translation] = {
-    "ru":Translation(
+    "ru": Translation(
         seconds_to_str={
             1: "секунду",
             2: "секунды",
@@ -22,7 +24,7 @@ translations: dict[str, Translation] = {
         },
         error_too_fast="слишком быстро, подожди чут-чут 🤏, вот прям {remain_time:.1f} {unit_string}",
     ),
-    "en":Translation(
+    "en": Translation(
         seconds_to_str={1: "second", "default": "seconds"},
         error_too_fast="Too fast, wait just {remain_time:.1f} {unit_string}",
     ),
@@ -50,9 +52,9 @@ class CooldownMiddleware(BaseMiddleware):
     @override
     async def __call__(
         self,
-        handler: Callable[[TelegramObject, Dict[str, Any]], Awaitable[Any]],
+        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
         event: TelegramObject,
-        data: Dict[str, Any],
+        data: dict[str, Any],
     ) -> Any:
         from_user: User | None = getattr(event, "from_user", None)
         sender_chat: Chat | None = getattr(event, "from_user", None)
@@ -88,10 +90,10 @@ class CooldownMiddleware(BaseMiddleware):
                 unit_string=unit_string.get(remains_last_d, unit_string["default"]),
             )
             await event.answer(too_fast_message)
-            return
+            return None
 
-        elif is_too_fast:
-            return
+        if is_too_fast:
+            return None
 
         self.times[uid] = cur_time
         return await handler(event, data)

@@ -1,8 +1,8 @@
-from functools import wraps
 import asyncio
 import time
-from utils.my_logging import getLogger
+from functools import wraps
 
+from structlog import getLogger
 
 logger = getLogger(__name__)
 MAX_RETRY_COUNT = 3
@@ -61,7 +61,8 @@ def test_repeat():
 
 
 if __name__ == "__main__":
-    import pathlib
+    import my_logging
 
-    exec(pathlib.Path().absolute().joinpath("utils", "my_logging.py").read_text())
+    my_logging.setup_loggers(ignore_stacks=["aiogram_dialog"])
+
     test_repeat()

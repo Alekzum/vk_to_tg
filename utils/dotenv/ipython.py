@@ -1,4 +1,8 @@
-from IPython.core.magic import Magics, line_magic, magics_class  # pyright: ignore[reportMissingModuleSource]
+from IPython.core.magic import (  # pyright: ignore[reportMissingModuleSource]
+    Magics,
+    line_magic,
+    magics_class,
+)
 from IPython.core.magic_arguments import (  # pyright: ignore[reportMissingModuleSource]
     argument,
     magic_arguments,
@@ -37,7 +41,7 @@ class IPythonDotEnv(Magics):
         dotenv_path = args.dotenv_path
         try:
             dotenv_path = find_dotenv(dotenv_path, True, True)
-        except IOError:
+        except OSError:
             print("cannot find .env file")
             return
 

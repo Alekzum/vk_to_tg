@@ -1,8 +1,9 @@
+from importlib import import_module
 from logging import Logger
 from pathlib import Path
-from importlib import import_module
-from structlog import wrap_logger, get_logger
+
 import pip  # just for directory site-packages/
+from structlog import get_logger, wrap_logger
 
 
 def try_import(module):
@@ -33,7 +34,7 @@ def wrap_loggers():
 
 
 def wrap_loggers_module(
-    module_name: str, relative_to: Path = Path(pip.__file__).parent.parent
+    module_name: str, relative_to: Path = Path(pip.__file__).parent.parent,
 ):
     module = try_import(module_name)
     if module is None:
@@ -54,7 +55,7 @@ def wrap_loggers_module(
                 x.relative_to(relative_to.absolute())
                 .as_posix()
                 .removesuffix(".py")
-                .replace("/", ".")
+                .replace("/", "."),
             )
         )
         is not None

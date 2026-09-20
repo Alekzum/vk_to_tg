@@ -1,16 +1,14 @@
 from aiogram import Router
 from aiogram.filters import Command, StateFilter
 from aiogram.types import Message, ReplyParameters
-from aiogram_dialog import Dialog, Window, DialogManager, StartMode, ShowMode
-from aiogram_dialog.widgets.text import Const
-from aiogram_dialog.widgets.kbd import Next, Back, Row, Cancel
-from aiogram_dialog.widgets.input import MessageInput
+from aiogram_dialog import Dialog, DialogManager, ShowMode, StartMode, Window
 from aiogram_dialog.api.exceptions import NoContextError
+from aiogram_dialog.widgets.input import MessageInput
+from aiogram_dialog.widgets.kbd import Back, Cancel, Next, Row
+from aiogram_dialog.widgets.text import Const
+from structlog import getLogger
 
-from utils.my_logging import getLogger
-
-from ..utils.fsm_states import VKBotStates, TGEchoStates
-
+from ..utils.fsm_states import TGEchoStates, VKBotStates
 
 logger = getLogger(__name__)
 rt = Router(name=__name__)

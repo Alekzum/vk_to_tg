@@ -2,26 +2,28 @@ import json
 import os
 import shlex
 import sys
+from collections.abc import Iterator
 from contextlib import contextmanager
 from subprocess import Popen
-from typing import Any, Dict, IO, Iterator, List
+from typing import IO, Any
 
 try:
     import click
 except ImportError:
     sys.stderr.write(
         "It seems python-dotenv is not installed with cli option. \n"
-        'Run pip install "python-dotenv[cli]" to fix this.'
+        'Run pip install "python-dotenv[cli]" to fix this.',
     )
     sys.exit(1)
+
+import builtins
 
 from .main import dotenv_values, set_key, unset_key
 from .version import __version__
 
 
 def enumerate_env():
-    """
-    Return a path for the ${pwd}/.env file.
+    """Return a path for the ${pwd}/.env file.
 
     If pwd does not exist, return None.
     """
@@ -64,12 +66,10 @@ def cli(ctx: click.Context, file: Any, quote: Any, export: Any) -> None:
 
 @contextmanager
 def stream_file(path: os.PathLike) -> Iterator[IO[str]]:
-    """
-    Open a file and yield the corresponding (decoded) stream.
+    """Open a file and yield the corresponding (decoded) stream.
 
     Exits with error code 2 if the file cannot be opened.
     """
-
     try:
         with open(path) as stream:
             yield stream
@@ -161,12 +161,12 @@ def unset(ctx: click.Context, key: Any) -> None:
     help="Override variables from the environment file with those from the .env file.",
 )
 @click.argument("commandline", nargs=-1, type=click.UNPROCESSED)
-def run(ctx: click.Context, override: bool, commandline: List[str]) -> None:
+def run(ctx: click.Context, override: bool, commandline: builtins.list[str]) -> None:
     """Run command with environment variables present."""
     file = ctx.obj["FILE"]
     if not os.path.isfile(file):
         raise click.BadParameter(
-            f"Invalid value for '-f' \"{file}\" does not exist.", ctx=ctx
+            f"Invalid value for '-f' \"{file}\" does not exist.", ctx=ctx,
         )
     dotenv_as_dict = {
         k: v
@@ -181,7 +181,7 @@ def run(ctx: click.Context, override: bool, commandline: List[str]) -> None:
     exit(ret)
 
 
-def run_command(command: List[str], env: Dict[str, str]) -> int:
+def run_command(command: builtins.list[str], env: dict[str, str]) -> int:
     """Run command in sub process.
 
     Runs the command in a sub process with the variables from `env`

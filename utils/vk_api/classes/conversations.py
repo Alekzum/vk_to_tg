@@ -1,6 +1,7 @@
-from typing import Literal, List, Optional
 import datetime
 from enum import IntEnum
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -25,11 +26,11 @@ class NotAllowedWriteReason(IntEnum):
     NO_CHAT = 917
     NO_EMAIL = 918
     NO_ACCESS = 203
-    
+
 
 class CanWrite(BaseModel):
     allowed: bool
-    reason: Optional[NotAllowedWriteReason] = None
+    reason: NotAllowedWriteReason | None = None
 
 
 class PinnedMessage(BaseModel):
@@ -39,14 +40,14 @@ class PinnedMessage(BaseModel):
     from_id: int
     peer_id: int
     text: str
-    attachments: List
+    attachments: list
 
 
 class Photo(BaseModel):
     photo_50: str
     photo_100: str
     photo_200: str
-    photo_base: Optional[str] = None
+    photo_base: str | None = None
     is_default_photo: bool
     is_default_call_photo: bool
 
@@ -71,21 +72,21 @@ class ChatSettings(BaseModel):
     title: str
     pinned_messages_count: int
     state: Literal["in", "kicked", "left"]
-    photo: Optional[Photo] = None
+    photo: Photo | None = None
     owner_id: int
-    active_ids: List
+    active_ids: list
     is_group_channel: bool
     acl: Acl
     is_service: bool
-    pinned_message: Optional[PinnedMessage] = None
-    admin_ids: Optional[List[int]] = None
-    description: Optional[str] = None
-    is_disappearing: Optional[bool] = None
-    type_mask: Optional[int] = None
+    pinned_message: PinnedMessage | None = None
+    admin_ids: list[int] | None = None
+    description: str | None = None
+    is_disappearing: bool | None = None
+    type_mask: int | None = None
 
 
 class PushSettings(BaseModel):
-    disabled_until: Optional[datetime.datetime] = None
+    disabled_until: datetime.datetime | None = None
     disabled_forever: bool = False
     no_sound: bool = False
 
@@ -103,14 +104,14 @@ class Button(BaseModel):
 
 class Keyboard(BaseModel):
     one_time: bool
-    buttons: List[List[Button]]
+    buttons: list[list[Button]]
     author_id: int
     inline: bool
 
 
 class CurrentKeyboard(BaseModel):
     one_time: bool
-    buttons: List[List[Button]]
+    buttons: list[list[Button]]
     author_id: int
     inline: bool
 
@@ -124,17 +125,17 @@ class Conversation(BaseModel):
     unanswered: bool = False
     push_settings: PushSettings
     can_write: CanWrite
-    
+
     last_message_id: int
     last_conversation_message_id: int
     in_read_cmid: int
     out_read_cmid: int
     version: int
     is_marked_unread: bool
-    can_send_money: Optional[bool] = None
-    can_receive_money: Optional[bool] = None
+    can_send_money: bool | None = None
+    can_receive_money: bool | None = None
     peer_flags: int
-    chat_settings: Optional[ChatSettings] = None
-    style: Optional[str] = None
-    sort_id: Optional[SortId] = None
-    current_keyboard: Optional[CurrentKeyboard] = None
+    chat_settings: ChatSettings | None = None
+    style: str | None = None
+    sort_id: SortId | None = None
+    current_keyboard: CurrentKeyboard | None = None

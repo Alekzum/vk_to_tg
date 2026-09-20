@@ -1,5 +1,4 @@
-from . import vk_interface
-from . import user_settings
+from . import user_settings, vk_interface
 
 
 async def get_users() -> list[user_settings.UserInfo]:

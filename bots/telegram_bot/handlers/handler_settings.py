@@ -1,37 +1,41 @@
-from typing import Any, cast
-import re
 import operator
-from inspect import iscoroutinefunction
+import re
 from html import escape
+from inspect import iscoroutinefunction
+from typing import Any, cast
 
-from aiogram import Router, types, Bot, F
-from aiogram_dialog import Dialog, StartMode, Window, DialogManager
+import vk_api
+from aiogram import Bot, F, Router, types
+from aiogram.utils import formatting
+from aiogram_dialog import Dialog, DialogManager, StartMode, Window
+from aiogram_dialog.api.entities import MarkupVariant
 from aiogram_dialog.widgets import (
-    text as w_text,
-    kbd as w_kbd,
     input as w_input,
 )
-from aiogram.utils import formatting
-from aiogram_dialog.api.entities import MarkupVariant
-import vk_api
+from aiogram_dialog.widgets import (
+    kbd as w_kbd,
+)
+from aiogram_dialog.widgets import (
+    text as w_text,
+)
+from structlog import getLogger
 
-from utils.vk_api import AsyncVkApi, VKApi, get_vk_api
 from utils.config import Config
 from utils.interface.user_settings import UserSettingsManager
-from utils.my_logging import getLogger
+from utils.vk_api import AsyncVkApi, VKApi, get_vk_api
 from utils.vk_api.classes.get_conversations import GetConversations
 
+from ..utils import (
+    load_user_from_data,
+    retry_coroutine,
+    save_user_to_data,
+    save_user_to_data_on_click,
+)
+from ..utils.fsm_states import TGSettingStates
 from .handler_vk_send import (
     CHATS_PAGE_LEN,
     on_page_changed,
 )
-from ..utils import (
-    load_user_from_data,
-    save_user_to_data_on_click,
-    save_user_to_data,
-    retry_coroutine,
-)
-from ..utils.fsm_states import TGSettingStates
 
 
 # region blacklist
@@ -69,12 +73,10 @@ class BlacklistThings:
                 # continue
 
             chat_with_links = (
-                "{chat_name} (links: "
-                '<a href="https://vk.com/im/convo/{chat_id}">vk.com</a>, '
-                '<a href="https://web.vk.me/convo/{chat_id}">web.vk.me</a>'
+                f"{escape(str(chat_name))} (links: "
+                f'<a href="https://vk.com/im/convo/{escape(str(chat))}">vk.com</a>, '
+                f'<a href="https://web.vk.me/convo/{escape(str(chat))}">web.vk.me</a>'
                 ")"
-            ).format(
-                chat_name=escape(str(chat_name)), chat_id=escape(str(chat))
             )
             results.append(chat_with_links)
 
@@ -84,7 +86,7 @@ class BlacklistThings:
                 + [
                     f"{escape(str(chat_id))}: Из-за ошибки «{escape(str(ex))}»"
                     for (chat_id, ex) in failed
-                ]
+                ],
             )
 
             await bot.send_message(user.id, failed_string)
@@ -118,7 +120,7 @@ class BlacklistThings:
         # selected_id: int,
     ):
         await save_user_to_data_on_click(
-            callback_query=event, widget=widget, dialog_manager=dialog_manager
+            callback_query=event, widget=widget, dialog_manager=dialog_manager,
         )
         user = await load_user_from_data(dialog_manager=dialog_manager)
 
@@ -168,12 +170,9 @@ class BlacklistThings:
         offset: int,
         count: int = CHATS_PAGE_LEN,
     ) -> list[tuple[int, str, int]]:
-        """list of (chat_index, chat_name, chat_peer_id)"""
-
+        """List of (chat_index, chat_name, chat_peer_id)"""
         # we get only CHATS_PAGE_LEN chat with offset current_page*CHATS_PAGE_LEN
-        raw_peers = [
-            chat.conversation.peer.id for chat in raw_chats.response.items
-        ]
+        raw_peers = [chat.conversation.peer.id for chat in raw_chats.response.items]
         peers_to_find: list[tuple[str, int]] = [
             (await api.get_peer(peer_id), peer_id) for peer_id in raw_peers
         ]
@@ -203,12 +202,10 @@ class BlacklistThings:
         dialog_manager.dialog_data["user"] = user
 
         offset = dialog_manager.dialog_data.get("vk_chat_list_offset", 0)
-        raw_chats_: dict = dialog_manager.dialog_data.get(
-            "vk_chat_conversations", {}
-        )
+        raw_chats_: dict = dialog_manager.dialog_data.get("vk_chat_conversations", {})
 
         dialog_manager.dialog_data["vk_chat_conversations"] = raw_chats_
-        raw_chats = raw_chats_.get(offset, None)
+        raw_chats = raw_chats_.get(offset)
 
         user_id = user.id
         api = await get_vk_api(user_id)
@@ -217,7 +214,7 @@ class BlacklistThings:
             logger.debug("get chats", user_id=user_id)
             try:
                 response = await api.api.get_api().messages.getConversations(
-                    offset=offset, count=CHATS_PAGE_LEN
+                    offset=offset, count=CHATS_PAGE_LEN,
                 )
             except vk_api.ApiError as ex:
                 logger.warning(
@@ -226,12 +223,12 @@ class BlacklistThings:
                     exc_info=True,
                 )
 
-                answer = getattr(dialog_manager.event, "answer")
+                answer = dialog_manager.event.answer
                 if iscoroutinefunction(answer):
                     await answer(f"Failed! {ex}")
                 await dialog_manager.answer_callback()
 
-                return None
+                return
             raw_chats = GetConversations(response=response)
             dialog_manager.dialog_data["vk_chat_conversations"][offset] = (
                 raw_chats.model_dump()
@@ -250,14 +247,12 @@ class BlacklistThings:
             count=CHATS_PAGE_LEN,
         )
         await dialog_manager.start(
-            TGSettingStates.Blacklist.SELECT, data={"chats": chats_list}
+            TGSettingStates.Blacklist.SELECT, data={"chats": chats_list},
         )
 
     dialog = Dialog(
         Window(
-            w_text.Const(
-                "Выбирайте чаты, которые хотите добавить в чёрный список"
-            ),
+            w_text.Const("Выбирайте чаты, которые хотите добавить в чёрный список"),
             w_kbd.ScrollingGroup(
                 w_kbd.Multiselect(
                     checked_text=w_text.Format("• {item[1]}"),
@@ -274,12 +269,8 @@ class BlacklistThings:
                 height=CHATS_PAGE_LEN,
                 on_page_changed=on_page_changed,
             ),
-            w_kbd.Next(
-                w_text.Const("Сохранить"), on_click=save_user_to_data_on_click
-            ),
-            w_kbd.Cancel(
-                w_text.Const("Отмена"), on_click=save_user_to_data_on_click
-            ),
+            w_kbd.Next(w_text.Const("Сохранить"), on_click=save_user_to_data_on_click),
+            w_kbd.Cancel(w_text.Const("Отмена"), on_click=save_user_to_data_on_click),
             getter=chats_getter,
             state=TGSettingStates.Blacklist.SELECT,
             preview_add_transitions=[
@@ -287,17 +278,15 @@ class BlacklistThings:
                     text=w_text.Const(""),
                     id="back2settings",
                     state=TGSettingStates.MENU,
-                )
+                ),
             ],
         ),
         Window(
             w_text.Format(
-                "Ваш выбор чатов: {chats_blacklist}. Хотите сохранить чёрный список?"
+                "Ваш выбор чатов: {chats_blacklist}. Хотите сохранить чёрный список?",
             ),
             w_kbd.Cancel(w_text.Const("Да"), on_click=save_blacklist),
-            w_kbd.Back(
-                w_text.Const("Нет"), on_click=save_user_to_data_on_click
-            ),
+            w_kbd.Back(w_text.Const("Нет"), on_click=save_user_to_data_on_click),
             state=TGSettingStates.Blacklist.CONFIRM,
             getter=on_selected_blacklist,
             preview_add_transitions=[
@@ -305,7 +294,7 @@ class BlacklistThings:
                     text=w_text.Const(""),
                     id="back2settings",
                     state=TGSettingStates.MENU,
-                )
+                ),
             ],
         ),
     )
@@ -314,7 +303,7 @@ class BlacklistThings:
 # region api key
 class AccessTokenThings:
     VK_KEY_NAME = "vk_new_access_token"
-    re_access_token = re.compile(r"^vk1\.a\.[A-Za-z0-9\-\_]{200,230}$")
+    re_access_token = re.compile(r"^vk1\.a\.[A-Za-z0-9\-\_]+$")
 
     @staticmethod
     def str_access_token(raw_value: Any) -> Any:
@@ -370,15 +359,16 @@ class AccessTokenThings:
         log_msg = await message.answer("Получен API-токен, проверка...")
         vk = AsyncVkApi(token=data)
         try:
+            # await vk.auth(reauth=True, token_only=True)
             vk_user = (
                 await retry_coroutine(
-                    vk.get_api().users.get, kwargs={"name_case": "gen"}
+                    vk.get_api().users.get, kwargs={"name_case": "gen"},
                 )
             )[0]
         except Exception as ex:  # type: ignore[broad-exception-caught]
             logger.warning("Didn't logged in", exc_info=True)
             await retry_coroutine(
-                log_msg.reply, args=(f"Поймана ошибка при проверке: {ex}.",)
+                log_msg.reply, args=(f"Поймана ошибка при проверке: {ex}.",),
             )
 
             return
@@ -393,7 +383,7 @@ class AccessTokenThings:
                     if x
                 ),
                 (f"({vk_user['id']})"),
-            )
+            ),
         )
         await retry_coroutine(
             log_msg.reply,
@@ -418,7 +408,7 @@ class AccessTokenThings:
             error=error,
         )
         await message.answer(
-            "Введённое вами значение не похоже на access_token (vk1.a...)"
+            "Введённое вами значение не похоже на access_token (vk1.a...)",
         )
 
     @staticmethod
@@ -429,13 +419,11 @@ class AccessTokenThings:
         # selected_id: int,
     ):
         user = await save_user_to_data(
-            user=event.from_user, dialog_manager=dialog_manager
+            user=event.from_user, dialog_manager=dialog_manager,
         )
 
         token = await UserSettingsManager(user.id).token.get()
-        dialog_manager.dialog_data.setdefault(
-            AccessTokenThings.VK_KEY_NAME, token
-        )
+        dialog_manager.dialog_data.setdefault(AccessTokenThings.VK_KEY_NAME, token)
 
     @staticmethod
     async def save_access_token(
@@ -445,13 +433,13 @@ class AccessTokenThings:
         # selected_id: int,
     ):
         user = await save_user_to_data(
-            user=event.from_user, dialog_manager=dialog_manager
+            user=event.from_user, dialog_manager=dialog_manager,
         )
 
         logger.debug("saving access_token for user", user_id=user.id)
 
         new_access_token = dialog_manager.dialog_data.get(
-            AccessTokenThings.VK_KEY_NAME, None
+            AccessTokenThings.VK_KEY_NAME, None,
         )
         if new_access_token is None:
             return logger.warning("Didn't found user_id!")
@@ -467,17 +455,13 @@ class AccessTokenThings:
         async def render_markup(
             data: dict,  # type: ignore[unused-argument]
             manager: DialogManager,
-            keyboard: list[
-                list[types.InlineKeyboardButton | types.KeyboardButton]
-            ]
+            keyboard: list[list[types.InlineKeyboardButton | types.KeyboardButton]]
             | list[list[types.KeyboardButton]],
         ) -> MarkupVariant:
             user = await load_user_from_data(manager)
-            kbd = cast(list[list[types.InlineKeyboardButton]], keyboard)
+            kbd = cast("list[list[types.InlineKeyboardButton]]", keyboard)
 
-            token = (
-                await UserSettingsManager(user.id).token.get() or "Неизвестно"
-            )
+            token = await UserSettingsManager(user.id).token.get() or "Неизвестно"
             button = types.InlineKeyboardButton(
                 text="Cкопировать токен",
                 copy_text=types.CopyTextButton(text=token),
@@ -497,13 +481,11 @@ class AccessTokenThings:
                 "строки от <b>access_token=</b> до <b>&expires_in</b>. Например:"
                 "\n - Получилась ссылка <code>https://oauth.vk.com/blank.html"
                 "#access_token=vk1.a.КУЧА-БУКВ&expires_in=0&user_id=0123</code>"
-                "\n - Из этой ссылки вам надо будет прислать боту <code>vk1.a.КУЧА-БУКВ</code>"
+                "\n - Из этой ссылки вам надо будет прислать боту <code>vk1.a.КУЧА-БУКВ</code>",
             ),
             w_kbd.Url(
                 id="vk_apikey_url",
-                text=w_text.Const(
-                    "(1) Получить новый токен (vkhost.github.io)"
-                ),
+                text=w_text.Const("(1) Получить новый токен (vkhost.github.io)"),
                 url=w_text.Format(r"https://vkhost.github.io/"),
             ),
             w_kbd.Url(
@@ -520,7 +502,7 @@ class AccessTokenThings:
                     "&redirect_uri=https://oauth.vk.com/blank.html"  # to blank page
                     "&display=page"  # as separate page
                     "&response_type=token"  # we need just token
-                    "&revoke=1"  # idk
+                    "&revoke=1",  # idk
                 ),
             ),
             w_input.TextInput(
@@ -539,7 +521,7 @@ class AccessTokenThings:
                     text=w_text.Const(""),
                     id="back2settings",
                     state=TGSettingStates.MENU,
-                )
+                ),
             ],
         ),
         Window(
@@ -553,7 +535,7 @@ class AccessTokenThings:
                     text=w_text.Const(""),
                     id="back2settings",
                     state=TGSettingStates.MENU,
-                )
+                ),
             ],
         ),
     )
@@ -563,10 +545,17 @@ class ResetSavedDataThings:
     @staticmethod
     async def getter_reset_saved_data(
         dialog_manager: DialogManager,
-        event: types.CallbackQuery,
-        data: dict[str, Any],
+        **data: dict[str, Any],
     ) -> dict[str, Any]:
-        user_id = event.from_user.id
+        if not isinstance(dialog_manager.event, types.CallbackQuery):
+            logger.exception(
+                f"wtf excepted CallbackQuery but got {type(dialog_manager.event)}",
+                event_object=dialog_manager.event,
+            )
+            return {
+                "message": f"Неизвестное действие: ожидалось нажатие на кнопку, но получено событие {escape(str(type(dialog_manager.event)))}.",
+            }
+        user_id = dialog_manager.event.from_user.id
         settings_manager = UserSettingsManager(user_id)
         prev_user_info = await settings_manager.user.get()
         await settings_manager.user.set(ts=None, pts=None)
@@ -577,13 +566,13 @@ class ResetSavedDataThings:
                 formatting.as_marked_section(
                     "Ваши предыдущие данные",
                     formatting.as_key_value(
-                        "pts", formatting.Code(prev_user_info.pts)
+                        "pts", formatting.Code(escape(str(prev_user_info.pts))),
                     ),
                     formatting.as_key_value(
-                        "ts", formatting.Code(prev_user_info.ts)
+                        "ts", formatting.Code(escape(str(prev_user_info.ts))),
                     ),
                 ),
-            ).as_markdown()
+            ).as_html(),
         }
 
     dialog = Dialog(
@@ -597,17 +586,20 @@ class ResetSavedDataThings:
                     text=w_text.Const(""),
                     id="back2settings",
                     state=TGSettingStates.MENU,
-                )
+                ),
             ],
         ),
         Window(
             w_text.Multi(
                 w_text.Const(
-                    "Выполняется сброс сохранённых событий…", when=~F["message"]
-                )
+                    "Выполняется сброс сохранённых событий…", when=~F["message"],
+                ),
+                w_text.Format(
+                    "Сообщение от обработчика сброса сохранённых событий: {message}",
+                    when=F["message"],
+                ),
             ),
-            w_kbd.Next(w_text.Const("Да")),
-            w_kbd.Cancel(w_text.Const("Нет")),
+            w_kbd.Cancel(w_text.Const("Продолжить"), when=F["message"]),
             state=TGSettingStates.ResetSavedData.PROCESSING,
             getter=getter_reset_saved_data,
             preview_add_transitions=[
@@ -615,7 +607,7 @@ class ResetSavedDataThings:
                     text=w_text.Const(""),
                     id="back2settings",
                     state=TGSettingStates.MENU,
-                )
+                ),
             ],
         ),
     )
@@ -649,12 +641,10 @@ common_dialog = Dialog(
             on_click=save_user_to_data_on_click,
             mode=StartMode.NORMAL,
         ),
-        w_kbd.Cancel(
-            w_text.Const("Назад"), on_click=save_user_to_data_on_click
-        ),
+        w_kbd.Cancel(w_text.Const("Назад"), on_click=save_user_to_data_on_click),
         state=TGSettingStates.MENU,
         getter=BlacklistThings.chats_getter,
-    )
+    ),
 )
 
 

@@ -1,24 +1,17 @@
+from collections.abc import Iterator, MutableMapping, MutableSequence, Sequence
 from copy import deepcopy
 from fnmatch import fnmatchcase
 from typing import (
-    Sequence,
-    Tuple,
-    Iterator,
     Any,
-    Union,
-    Optional,
-    MutableMapping,
-    MutableSequence,
 )
 
 from . import options
 from .exceptions import InvalidGlob, InvalidKeyName, PathNotFound
-from .types import PathSegment, Creator, Hints, Glob, Path, ListIndex
+from .types import Creator, Glob, Hints, ListIndex, Path, PathSegment
 
 
-def make_walkable(node) -> Iterator[Tuple[PathSegment, Any]]:
-    """
-    Returns an iterator which yields tuple pairs of (node index, node value), regardless of node type.
+def make_walkable(node) -> Iterator[tuple[PathSegment, Any]]:
+    """Returns an iterator which yields tuple pairs of (node index, node value), regardless of node type.
 
     * For dict nodes `node.items()` will be returned.
     * For sequence nodes (lists/tuples/etc.) a zip between index number and index value will be returned.
@@ -42,8 +35,7 @@ def make_walkable(node) -> Iterator[Tuple[PathSegment, Any]]:
 
 
 def leaf(thing):
-    """
-    Return True if thing is a leaf, otherwise False.
+    """Return True if thing is a leaf, otherwise False.
     """
     leaves = (bytes, str, int, float, bool, type(None))
 
@@ -51,11 +43,9 @@ def leaf(thing):
 
 
 def leafy(thing):
-    """
-    Same as leaf(thing), but also treats empty sequences and
+    """Same as leaf(thing), but also treats empty sequences and
     dictionaries as True.
     """
-
     try:
         return leaf(thing) or len(thing) == 0
     except TypeError:
@@ -64,8 +54,7 @@ def leafy(thing):
 
 
 def walk(obj, location=()):
-    """
-    Yield all valid (segments, value) pairs (from a breadth-first
+    """Yield all valid (segments, value) pairs (from a breadth-first
     search, right-to-left on sequences).
 
     walk(obj) -> (generator -> (segments, value))
@@ -87,7 +76,7 @@ def walk(obj, location=()):
                 raise InvalidKeyName(
                     "Empty string keys not allowed without "
                     "dpath.options.ALLOW_EMPTY_STRING_KEYS=True: "
-                    f"{location + (k,)}"
+                    f"{location + (k,)}",
                 )
             yield (location + (k,)), v
 
@@ -97,8 +86,7 @@ def walk(obj, location=()):
 
 
 def get(obj, segments: Path):
-    """
-    Return the value at the path indicated by segments.
+    """Return the value at the path indicated by segments.
 
     get(obj, segments) -> value
     """
@@ -119,8 +107,7 @@ def get(obj, segments: Path):
 
 
 def has(obj, segments):
-    """
-    Return True if the path exists in the obj. Otherwise return False.
+    """Return True if the path exists in the obj. Otherwise return False.
 
     has(obj, segments) -> bool
     """
@@ -132,8 +119,7 @@ def has(obj, segments):
 
 
 def expand(segments):
-    """
-    Yield a tuple of segments for each possible length of segments.
+    """Yield a tuple of segments for each possible length of segments.
     Starting from the shortest length of segments and increasing by 1.
 
     expand(keys) -> (..., keys[:-2], keys[:-1])
@@ -145,8 +131,7 @@ def expand(segments):
 
 
 def types(obj, segments):
-    """
-    For each segment produce a tuple of (segment, type(value)).
+    """For each segment produce a tuple of (segment, type(value)).
 
     types(obj, segments) -> ((segment[0], type0), (segment[1], type1), ...)
     """
@@ -157,8 +142,7 @@ def types(obj, segments):
 
 
 def leaves(obj):
-    """
-    Yield all leaves as (segment, value) pairs.
+    """Yield all leaves as (segment, value) pairs.
 
     leaves(obj) -> (generator -> (segment, value))
     """
@@ -166,8 +150,7 @@ def leaves(obj):
 
 
 def int_str(segment: PathSegment) -> PathSegment:
-    """
-    If the segment is an integer, return the string conversion.
+    """If the segment is an integer, return the string conversion.
     Otherwise return the segment unchanged. The conversion uses 'str'.
 
     int_str(segment) -> str
@@ -177,21 +160,18 @@ def int_str(segment: PathSegment) -> PathSegment:
     return segment
 
 
-class Star(object):
-    """
-    Used to create a global STAR symbol for tracking stars added when
+class Star:
+    """Used to create a global STAR symbol for tracking stars added when
     expanding star-star globs.
     """
 
-    pass
 
 
 STAR = Star()
 
 
 def match(segments: Path, glob: Glob):
-    """
-    Return True if the segments match the given glob, otherwise False.
+    """Return True if the segments match the given glob, otherwise False.
 
     For the purposes of matching, integers are converted to their string
     equivalent (via str(segment)). This conversion happens on both the
@@ -223,7 +203,7 @@ def match(segments: Path, glob: Glob):
 
         if "**" in glob[ss + 1 :]:
             raise InvalidGlob(
-                f"Invalid glob. Only one '**' is permitted per glob: {glob}"
+                f"Invalid glob. Only one '**' is permitted per glob: {glob}",
             )
 
         # Convert '**' segment into multiple '*' segments such that the
@@ -280,8 +260,7 @@ def match(segments: Path, glob: Glob):
 
 
 def extend(thing: MutableSequence, index: int, value=None):
-    """
-    Extend a sequence like thing such that it contains at least index +
+    """Extend a sequence like thing such that it contains at least index +
     1 many elements. The extension values will be None (default).
 
     extend(thing, int) -> [thing..., None, ...]
@@ -305,13 +284,12 @@ def extend(thing: MutableSequence, index: int, value=None):
 
 
 def _default_creator(
-    current: Union[MutableMapping, Sequence],
+    current: MutableMapping | Sequence,
     segments: Sequence[PathSegment],
     i: int,
-    hints: Sequence[Tuple[PathSegment, type]] = (),
+    hints: Sequence[tuple[PathSegment, type]] = (),
 ):
-    """
-    Create missing path components. If the segment is an int, then it will
+    """Create missing path components. If the segment is an int, then it will
     create a list. Otherwise a dictionary is created.
 
     set(obj, segments, value) -> obj
@@ -348,11 +326,10 @@ def set(
     obj: MutableMapping,
     segments: Sequence[PathSegment],
     value,
-    creator: Optional[Creator] = _default_creator,
+    creator: Creator | None = _default_creator,
     hints: Hints = (),
 ) -> MutableMapping:
-    """
-    Set the value in obj at the place indicated by segments. If creator is not
+    """Set the value in obj at the place indicated by segments. If creator is not
     None (default _default_creator), then call the creator function to
     create any missing path components.
 
@@ -407,8 +384,7 @@ def set(
 
 
 def fold(obj, f, acc):
-    """
-    Walk obj applying f to each path and returning accumulator acc.
+    """Walk obj applying f to each path and returning accumulator acc.
 
     The function f will be called, for each result in walk(obj):
 
@@ -427,8 +403,7 @@ def fold(obj, f, acc):
 
 
 def foldm(obj, f, acc):
-    """
-    Same as fold(), but permits mutating obj.
+    """Same as fold(), but permits mutating obj.
 
     This requires all paths in walk(obj) to be loaded into memory
     (whereas fold does not).
@@ -443,8 +418,7 @@ def foldm(obj, f, acc):
 
 
 def view(obj: MutableMapping, glob: Glob):
-    """
-    Return a view of the object where the glob matches. A view retains
+    """Return a view of the object where the glob matches. A view retains
     the same form as the obj, but is limited to only the paths that
     matched. Views are new objects (a deepcopy of the matching values).
 

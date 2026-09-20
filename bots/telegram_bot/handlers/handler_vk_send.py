@@ -1,36 +1,35 @@
-from inspect import iscoroutinefunction
-from typing import Any
-import operator
 import asyncio
+import operator
+from inspect import iscoroutinefunction
 from io import BytesIO
+from typing import Any
 
-from aiogram import Router, F
+import vk_api
+from aiogram import F, Router
 from aiogram.types import CallbackQuery
-from aiogram_dialog import Dialog, Window, DialogManager
-from aiogram_dialog.widgets.text import Const, Format, Multi
-from aiogram_dialog.widgets.kbd import (
-    Back,
-    Cancel,
-    Button,
-    Select,
-    ScrollingGroup,
-    SwitchTo,
-)
+from aiogram_dialog import Dialog, DialogManager, Window
 from aiogram_dialog.api.entities import ChatEvent
 from aiogram_dialog.widgets.common import ManagedScroll
-import vk_api
+from aiogram_dialog.widgets.kbd import (
+    Back,
+    Button,
+    Cancel,
+    ScrollingGroup,
+    Select,
+    SwitchTo,
+)
+from aiogram_dialog.widgets.text import Const, Format, Multi
+from structlog import getLogger
 
+from utils.vk_api import CacheMethods, VKApi, get_vk_api
 from utils.vk_api.classes import Message as VkMessage
 from utils.vk_api.classes.get_conversations import GetConversations
-from utils.my_logging import getLogger
-from utils.vk_api import VKApi, get_vk_api
 
-from .handler_vk import CHATS_PAGE_LEN, HandlerVKThings
-from ..utils import load_user_from_data
-from ..utils.vk import upload_photo
-from ..utils.fsm_states import VKBotStates
 from ...vk_utils import parse_message
-
+from ..utils import load_user_from_data
+from ..utils.fsm_states import VKBotStates
+from ..utils.vk import upload_photo
+from .handler_vk import CHATS_PAGE_LEN, HandlerVKThings
 
 logger = getLogger(__name__)
 rt = Router(name=__name__)
@@ -44,28 +43,36 @@ async def get_start_data(event: ChatEvent, dialog_manager: DialogManager):
     dialog_manager.dialog_data.update(start_data)
 
 
-async def on_send_message(
-    dialog_manager: DialogManager, **kwargs
-) -> dict[str, str]:
+async def on_send_message(dialog_manager: DialogManager, **kwargs) -> dict[str, str]:
     user = await load_user_from_data(dialog_manager)
 
     api = await get_vk_api(user.id)
+    cache = CacheMethods(api)
     # print("dialog_data", dialog_manager_dialog_data=dialog_manager.dialog_data)
     photo = dialog_manager.dialog_data.get("msg_photo", None)
     text = dialog_manager.dialog_data["msg_text"]
-    chat_name = dialog_manager.dialog_data["msg_name"]
+    chat_name = dialog_manager.dialog_data.get("msg_name", None)
     result = {"msg_text": text, "msg_chat": chat_name}
+    result["msg_type"] = "text"
 
     if photo:
         result["msg_photo"] = photo
+        result["msg_type"] = "photo"
 
     reply_message = dialog_manager.dialog_data.get("msg_to", None)
+    if not reply_message and not chat_name:
+        raise ValueError("Didn't found chat name!")
     if not reply_message:
         return result
 
-    rtm = VkMessage.model_validate((await api.get_message(reply_message)))
+    rtm = VkMessage.model_validate(await cache.get_message(reply_message))
+    rtm_chat = await cache.get_dialog(rtm.peer_id)
+    result["msg_chat"] = rtm_chat
+
     message_text = await parse_message(rtm, api, 0)
+    chat_name = dialog_manager.dialog_data.get("msg_name", None)
     result["msg_message"] = message_text
+    result["msg_act"] = "reply"
     return result
 
 
@@ -90,7 +97,7 @@ async def on_send_message(
 
 # Confirm answer
 async def send_confirm(
-    callback: CallbackQuery, button: Button, dialog_manager: DialogManager
+    callback: CallbackQuery, button: Button, dialog_manager: DialogManager,
 ):
     dialog_data = dialog_manager.dialog_data
     action = dialog_data["msg_act"]
@@ -101,13 +108,14 @@ async def send_confirm(
 
     tg_user_id = callback.from_user.id
     api = await get_vk_api(tg_user_id)
+    cache = CacheMethods(api)
 
     send_kwargs: dict[str, str | int] = {}
     if action == "reply":
         if msg_vk_id is None:
             return await callback.answer("Я не знаю такое сообщение.")
 
-        vk_msg = VkMessage.model_validate((await api.get_message(msg_vk_id)))
+        vk_msg = VkMessage.model_validate(await cache.get_message(msg_vk_id))
 
         send_kwargs.update(
             {
@@ -115,7 +123,7 @@ async def send_confirm(
                 "random_id": vk_msg.random_id or 0,
                 "reply_to": vk_msg.id,
                 # message=msg_text,
-            }
+            },
         )
 
     else:
@@ -125,7 +133,7 @@ async def send_confirm(
             {
                 "peer_id": chat_vk_id,
                 "random_id": 0,
-            }
+            },
         )
 
     match content_type:
@@ -149,9 +157,7 @@ async def send_confirm(
                 photo_id = await upload_photo(photo=b_io, tg_user_id=tg_user_id)
                 attachments.append(photo_id)
 
-            send_kwargs.update(
-                {"attachment": ",".join(attachments), "message": text}
-            )
+            send_kwargs.update({"attachment": ",".join(attachments), "message": text})
 
         case _:
             raise NotImplementedError
@@ -164,7 +170,7 @@ async def send_confirm(
 
 # Decline answer
 async def send_cancel(
-    callback: CallbackQuery, button: Button, dialog_manager: DialogManager
+    callback: CallbackQuery, button: Button, dialog_manager: DialogManager,
 ):
     clear_reply_data(dialog_manager)
     await callback.answer("Ладно")
@@ -180,9 +186,7 @@ async def on_chat_selected(
     user_id = callback.from_user.id
     # logger.debug("selected chat", user_id=user_id, item_id=item_id)
     chats_list = dialog_manager.dialog_data["vk_chat_list_data"]
-    chats_dict: dict[int, tuple[str, int]] = {
-        p[0]: (p[1], p[2]) for p in chats_list
-    }
+    chats_dict: dict[int, tuple[str, int]] = {p[0]: (p[1], p[2]) for p in chats_list}
     selected_chat = chats_dict[item_id]
     logger.debug(
         "selected chat",
@@ -206,8 +210,7 @@ async def async_parse_chats(
     offset: int,
     count: int = CHATS_PAGE_LEN,
 ) -> list[tuple[int, str, int]]:
-    """list of (chat_index, chat_name, chat_peer_id)"""
-
+    """List of (chat_index, chat_name, chat_peer_id)"""
     # we get only CHATS_PAGE_LEN chat with offset current_page*CHATS_PAGE_LEN
     peers_to_find: list[tuple[str, int]] = []
     async with asyncio.TaskGroup() as group:
@@ -215,14 +218,14 @@ async def async_parse_chats(
             peer_id = chat.conversation.peer.id
             peer_type = chat.conversation.peer.type
             task = group.create_task(
-                api.get_dialog(peer_id=peer_id, dialog_type=peer_type)
+                api.get_dialog(peer_id=peer_id, dialog_type=peer_type),
             )
             task.add_done_callback(
                 (
                     lambda peer_id_: (
                         lambda f: peers_to_find.append((f.result(), peer_id_))
                     )
-                )(peer_id)
+                )(peer_id),
             )
     peers: list[tuple[str, int]] = (
         []
@@ -246,8 +249,7 @@ async def parse_chats(
     offset: int,
     count: int = CHATS_PAGE_LEN,
 ) -> list[tuple[int, str, int]]:
-    """list of (chat_index, chat_name, chat_peer_id)"""
-
+    """List of (chat_index, chat_name, chat_peer_id)"""
     # we get only CHATS_PAGE_LEN chat with offset current_page*CHATS_PAGE_LEN
     raw_peers = [chat.conversation.peer.id for chat in raw_chats.response.items]
     peers_to_find: list[tuple[str, int]] = [
@@ -270,18 +272,16 @@ async def parse_chats(
 
 
 async def chats_getter(
-    dialog_manager: DialogManager, **data
+    dialog_manager: DialogManager, **data,
 ) -> dict[str, list[tuple[int, str, int]]]:
     """{"chats": (chat_index, chat_name, chat_peer_id)}"""
     user = await load_user_from_data(dialog_manager)
 
     offset = dialog_manager.dialog_data.get("vk_chat_list_offset", 0)
-    raw_chats_: dict = dialog_manager.dialog_data.get(
-        "vk_chat_conversations", {}
-    )
+    raw_chats_: dict = dialog_manager.dialog_data.get("vk_chat_conversations", {})
 
     dialog_manager.dialog_data["vk_chat_conversations"] = raw_chats_
-    raw_chats = raw_chats_.get(offset, None)
+    raw_chats = raw_chats_.get(offset)
 
     user_id = user.id
     api = await get_vk_api(user_id)
@@ -290,14 +290,14 @@ async def chats_getter(
         logger.debug("get chats", user_id=user_id)
         try:
             response = await api.api.get_api().messages.getConversations(
-                offset=offset, count=CHATS_PAGE_LEN
+                offset=offset, count=CHATS_PAGE_LEN,
             )
         except vk_api.ApiError as ex:
             logger.warning(
-                "Didn't got chats bc exception", user_id=user_id, exc_info=True
+                "Didn't got chats bc exception", user_id=user_id, exc_info=True,
             )
 
-            answer = getattr(dialog_manager.event, "answer")
+            answer = dialog_manager.event.answer
             if iscoroutinefunction(answer):
                 await answer(f"Failed! {ex}")
             await dialog_manager.answer_callback()
@@ -311,14 +311,12 @@ async def chats_getter(
     chats_list = await async_parse_chats(api, raw_chats, offset)
 
     dialog_manager.dialog_data["vk_chat_list_data"] = chats_list
-    logger.debug(
-        "return chats", user_id=user_id, chats_list_len=len(chats_list)
-    )
+    logger.debug("return chats", user_id=user_id, chats_list_len=len(chats_list))
     return {"chats": chats_list}
 
 
 async def on_page_changed(
-    event: ChatEvent, widget: ManagedScroll, dialog_manager: DialogManager
+    event: ChatEvent, widget: ManagedScroll, dialog_manager: DialogManager,
 ):
     page = await widget.get_page()
     dialog_manager.dialog_data["vk_chat_list_offset"] = page * CHATS_PAGE_LEN

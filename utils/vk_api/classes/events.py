@@ -1,4 +1,3 @@
-from pydantic import Field, BaseModel
+from pydantic import BaseModel, Field
 
-
-__all__ = ["Field", "BaseModel"]
+__all__ = ["BaseModel", "Field"]

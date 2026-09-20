@@ -1,28 +1,28 @@
-from requests.exceptions import ConnectionError, Timeout
-from httpx import NetworkError, TimeoutException, RemoteProtocolError
 import asyncio
-import traceback
 import html
+import traceback
 
 import vk_api
-from vk_api.longpoll import VkEventType, Event
+from httpx import NetworkError, RemoteProtocolError, TimeoutException
+from requests.exceptions import ConnectionError, Timeout
+from structlog import getLogger
+from vk_api.longpoll import Event, VkEventType
 
 from utils.config import OWNER_ID
-from utils.vk_api.raw import AsyncVkLongPoll
-from utils.vk_api import VKApi
+from utils.interface.user_settings import UserSettingsManager
 from utils.longpoll import (
     get_client_and_longpoll,
+    get_last_vk_id,
     load_longpoll_info,
     save_longpoll_info,
-    get_last_vk_id,
 )
-from utils.interface.user_settings import UserSettingsManager
-from utils.my_logging import getLogger
+from utils.vk_api import VKApi
+from utils.vk_api.raw import AsyncVkLongPoll
 
-from . import handlers
-from ..vk_utils import beautify_print
-from ..tg_utils import send_to_tg
 from ..interface import MyTelegram
+from ..tg_utils import send_to_tg
+from ..vk_utils import beautify_print
+from . import handlers
 
 logger = getLogger(__name__)
 TIMEOUT_EXCEPTIONS = (
@@ -50,7 +50,7 @@ def profiles_list_to_dict(src: list[dict]) -> dict[int, dict]:
     cache_: dict = cache["profiles_list_to_dict"]
     key = tuple([repr(item) for item in src])
     return cache_.get(
-        key, cache_.setdefault(key, {profile["id"]: profile for profile in src})
+        key, cache_.setdefault(key, {profile["id"]: profile for profile in src}),
     )
 
 
@@ -58,7 +58,7 @@ def groups_list_to_dict(src: list[dict]) -> dict[int, dict]:
     cache_: dict = cache["groups_list_to_dict"]
     key = tuple([repr(item) for item in src])
     return cache_.get(
-        key, cache_.setdefault(key, {group["id"]: group for group in src})
+        key, cache_.setdefault(key, {group["id"]: group for group in src}),
     )
 
 
@@ -66,12 +66,12 @@ def conversations_list_to_dict(src: list[dict]) -> dict[int, dict]:
     cache_: dict = cache["conversations_list_to_dict"]
     key = tuple([repr(item) for item in src])
     return cache_.get(
-        key, cache_.setdefault(key, {chat["peer"]["id"]: chat for chat in src})
+        key, cache_.setdefault(key, {chat["peer"]["id"]: chat for chat in src}),
     )
 
 
 async def handle_(event: Event, api: VKApi, tg_client: MyTelegram) -> bool:
-    """uh...
+    """Uh...
 
     Args:
         event (Event): just event
@@ -80,6 +80,7 @@ async def handle_(event: Event, api: VKApi, tg_client: MyTelegram) -> bool:
 
     Returns:
         bool: Is chat in blacklist
+
     """
 
     def print_if_its_me(obj):
@@ -95,9 +96,7 @@ async def handle_(event: Event, api: VKApi, tg_client: MyTelegram) -> bool:
         if peer_id in tg_client.config.blacklist:
             return False
         # logger.debug("peed id is not in blacklist", peer_id=peer_id)
-        peer_name = handlers.chats_cache.get(
-            peer_id, await api.get_dialog(peer_id)
-        )
+        peer_name = handlers.chats_cache.get(peer_id, await api.get_dialog(peer_id))
         if peer_name is not None:
             handlers.chats_cache[peer_id] = peer_name
             if peer_name in tg_client.config.blacklist:
@@ -170,7 +169,7 @@ async def get_old_messages(
     max_msg_id = await get_last_vk_id(user_id)
     result: dict = {"more": 1}
     index = 0
-    while "more" in result and result["more"]:
+    while result.get("more"):
         temp_index = index
         result = await api.api.get_api().messages.getLongPollHistory(
             ts=vk_longpoll.ts,
@@ -236,7 +235,7 @@ async def get_old_messages(
                 count_batch=index - temp_index,
             )
             await save_longpoll_info(
-                user_id, vk_longpoll.ts, vk_longpoll.pts, log=False
+                user_id, vk_longpoll.ts, vk_longpoll.pts, log=False,
             )
             if user_id == OWNER_ID:
                 logger.info(
@@ -251,14 +250,12 @@ async def get_old_messages(
         vk_longpoll.key = key
         vk_longpoll.pts = pts
         await save_longpoll_info(
-            tg_client.chat_id, vk_longpoll.ts, vk_longpoll.pts, log=True
+            tg_client.chat_id, vk_longpoll.ts, vk_longpoll.pts, log=True,
         )
 
 
-async def handle(
-    event: Event, api: VKApi, tg_client: MyTelegram, _retries=5
-) -> bool:
-    """uh... handle event and except ApiError
+async def handle(event: Event, api: VKApi, tg_client: MyTelegram, _retries=5) -> bool:
+    """Uh... handle event and except ApiError
 
     Args:
         event (Event): just event
@@ -267,6 +264,7 @@ async def handle(
 
     Returns:
         bool: Is chat in blacklist
+
     """
 
     async def handle_exception(ex: Exception):
@@ -275,7 +273,7 @@ async def handle(
         logger.error(error_str)
         logger.debug(error_str)
         await send_to_tg(
-            tg_client, error_str + "\n" + html.escape(f"Событие: {event!r}")
+            tg_client, error_str + "\n" + html.escape(f"Событие: {event!r}"),
         )
         # logger.error(error_str)
 
@@ -294,49 +292,64 @@ async def handle(
 
 
 async def main(user_id: int):
-    logger.debug("Получение вк клиента и longpoll'а...", user_id=user_id)
+    temp_logger = getLogger(__name__, user_id=user_id)
+    temp_logger.debug("Получение вк клиента и longpoll'а...")
 
     tg_client = MyTelegram(user_id, "VkAPI2TgBot")
-    logger.debug("ТГ бот стартует...", user_id=user_id)
+    temp_logger.debug("ТГ бот стартует...")
     await tg_client.init()
 
     # vk_client = await get_vk_api(user_id)
-    try:
-        vk, vk_longpoll = await get_client_and_longpoll(user_id)
-    except ValueError as ex:
-        await tg_client.send_text(
-            f"Не удалось начать получение сообщений из-за ошибки: {html.escape(str(ex))}"
-        )
-        raise
+    retries = 10
+    while True:
+        try:
+            vk, vk_longpoll = await get_client_and_longpoll(user_id)
+        except TIMEOUT_EXCEPTIONS:
+            if retries <= 0:
+                await tg_client.send_text(
+                    "Не удалось начать получение сообщений из-за таймаута",
+                )
+                raise
+            retries -= 1
+            temp_logger.debug("timeout, retrying", retries=retries)
+            continue
+        except ValueError as ex:
+            await tg_client.send_text(
+                f"Не удалось начать получение сообщений из-за ошибки: {html.escape(str(ex))}",
+            )
+            raise
+        else:
+            break
 
     ts, pts = await load_longpoll_info(
-        user_id, default_ts=vk_longpoll.ts, default_pts=vk_longpoll.pts
+        user_id, default_ts=vk_longpoll.ts, default_pts=vk_longpoll.pts,
     )
-    logger.info("Saved", ts=ts, pts=pts, user_id=user_id)
+    temp_logger.info("Saved", ts=ts, pts=pts)
     await vk_longpoll.update_longpoll_server(update_pts=False)
     vk_longpoll.ts, vk_longpoll.pts = ts, pts
 
     await vk_longpoll.update_longpoll_server(update_pts=True)
     assert vk_longpoll.ts is not None, f"vk_longpoll.ts is None for {user_id=}"
-    assert vk_longpoll.pts is not None, (
-        f"vk_longpoll.pts is None for {user_id=}"
-    )
+    assert vk_longpoll.pts is not None, f"vk_longpoll.pts is None for {user_id=}"
     server_ts, server_pts = vk_longpoll.ts, vk_longpoll.pts
-    logger.info("On server", ts=server_ts, pts=server_pts, user_id=user_id)
+    temp_logger.info("On server", ts=server_ts, pts=server_pts)
 
     ts, pts = await load_longpoll_info(
-        user_id, default_ts=vk_longpoll.ts, default_pts=vk_longpoll.pts
+        user_id, default_ts=vk_longpoll.ts, default_pts=vk_longpoll.pts,
     )
-    logger.info("Saved", ts=ts, pts=pts, user_id=user_id)
+    if ts == 0:
+        temp_logger.info("ts unknown, using from server")
+        ts = server_ts
+    if pts == 0:
+        temp_logger.info("pts unknown, using from server")
+        pts = server_pts
+    temp_logger.info("Saved", ts=ts, pts=pts)
     await vk_longpoll.update_longpoll_server(update_pts=False)
     vk_longpoll.ts, vk_longpoll.pts = ts, pts
     assert ts is not None, f"ts is None for {user_id=}"
     assert pts is not None, f"pts is None for {user_id=}"
 
-    logger.info(
-        f"Bot is getting last {server_pts - pts} events",
-        user_id=user_id,
-    )
+    temp_logger.info(f"Bot is getting last {server_pts - pts} events")
     await get_old_messages(vk, vk_longpoll, tg_client)
 
     server_ts, server_pts = vk_longpoll.ts, vk_longpoll.pts
@@ -344,7 +357,7 @@ async def main(user_id: int):
     polling_state = user_settings.polling_state
     await polling_state.set(True)
     await tg_client.send_text("Бот запущен!")
-    logger.info("Бот запущен!", user_id=user_id)
+    temp_logger.info("bot is started")
 
     while await polling_state.get():
         try:
@@ -353,15 +366,14 @@ async def main(user_id: int):
             for event in events:
                 need_to_log = await handle(event, vk, tg_client)
                 await save_longpoll_info(
-                    user_id, vk_longpoll.ts, vk_longpoll.pts, log=False
+                    user_id, vk_longpoll.ts, vk_longpoll.pts, log=False,
                 )
                 if need_to_log:
                     index += 1
-                    logger.debug(
+                    temp_logger.debug(
                         "ts+pts",
                         ts=vk_longpoll.ts,
                         pts=vk_longpoll.pts,
-                        user_id=user_id,
                         index=index,
                     )
 
@@ -370,22 +382,21 @@ async def main(user_id: int):
             #     user_id, vk_longpoll.ts, vk_longpoll.pts, log=False
             # )
             if index:
-                logger.debug(f"Processed {index} updates", user_id=user_id)
+                temp_logger.debug(f"Processed {index} updates")
                 if user_id == OWNER_ID:
-                    logger.info(
+                    temp_logger.info(
                         "ts+pts",
                         ts=vk_longpoll.ts,
                         pts=vk_longpoll.pts,
-                        user_id=user_id,
                     )
 
         except KeyboardInterrupt:
-            logger.info("set polling state to False")
+            temp_logger.info("set polling state to False")
             await polling_state.set(False)
 
         except TIMEOUT_EXCEPTIONS as ex:
-            logger.warning("timeout")
-            logger.debug(f"timeout, {ex=}")
+            temp_logger.warning("timeout")
+            temp_logger.debug(f"timeout, {ex=}")
             await asyncio.sleep(10)
 
         except Exception as ex:
@@ -394,9 +405,9 @@ async def main(user_id: int):
             public_trace = f"Возникла ошибка. {ex}"
             private_trace = f"{user_id=}, traceback: {trace}"
 
-            logger.warning("Exception!", ex=ex, user_id=user_id)
+            temp_logger.warning("Exception!", ex=ex)
             print(private_trace)
-            logger.debug(private_trace, exc_info=True, user_id=user_id)
+            temp_logger.debug(private_trace, exc_info=True)
             await tg_client.send_text(public_trace)
             await send_to_tg(tg_client, text=private_trace, chat_id=OWNER_ID)
             await asyncio.sleep(5)
@@ -409,4 +420,4 @@ async def main(user_id: int):
     await tg_client.stop()
 
     await save_longpoll_info(user_id, vk_longpoll.ts, vk_longpoll.pts, log=True)
-    logger.info(f"ts={vk_longpoll.ts}, pts={vk_longpoll.pts}")
+    temp_logger.info("saved longpoll info", ts=vk_longpoll.ts, pts=vk_longpoll.pts)

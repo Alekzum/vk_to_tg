@@ -8,3 +8,5 @@ types-requests~=2.32.4.20250913
 aiosqlite~=0.21.0
 aiogram-dialog~=2.4.0
 vkbottle~=4.6.0
+my_logging@git+https://gist.github.com/Alekzum/63b4b522ab3a0e3de3c8a1958fa7451b
+
