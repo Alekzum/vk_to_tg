@@ -5,6 +5,7 @@ from contextlib import suppress
 from typing import TYPE_CHECKING, Any, TypeIs, cast
 
 from aiogram import Bot, F, Router, exceptions
+from aiogram import types as aio_types
 from aiogram.filters import Command
 from aiogram_dialog import (
     BaseDialogManager,
@@ -22,7 +23,6 @@ from aiogram_dialog.widgets.kbd import (
     Row,
 )
 from aiogram_dialog.widgets.text import Const, Format, Multi
-from pyro_types import CallbackQuery, Message, ReplyParameters
 from pyrogram import types as pyro_types
 from structlog import getLogger
 
@@ -57,8 +57,8 @@ CHATS_PAGE_LEN = 6
 
 # region read_message
 @rt.callback_query(F.data.startswith("read") & F.data.split(":")[1:].as_("data"))
-async def read_message(callback_query: CallbackQuery, data: list[str]) -> Any:
-    async def answer(text: str) -> Message | None:
+async def read_message(callback_query: aio_types. CallbackQuery, data: list[str]) -> Any:
+    async def answer(text: str) -> aio_types. Message | None:
         with suppress(exceptions.TelegramBadRequest):
             await callback_query.answer(text)
         if callback_query.message:
@@ -100,7 +100,7 @@ async def read_message(callback_query: CallbackQuery, data: list[str]) -> Any:
         return await answer("Не найдена подробная информация про данный диалог.")
 
     if conversation["in_read"] >= vk_msg_id:
-        if isinstance(callback_query.message, Message):
+        if isinstance(callback_query.message, aio_types. Message):
             await callback_query.message.edit_reply_markup()
         return await answer("Сообщение уже прочитано")
 
@@ -115,11 +115,11 @@ async def read_message(callback_query: CallbackQuery, data: list[str]) -> Any:
 
     msg = await answer("Reading message...")
     await api.read_message(peer_id=vk_peer_id, message_id=vk_msg_id)
-    if isinstance(callback_query.message, Message):
+    if isinstance(callback_query.message, aio_types. Message):
         await callback_query.message.edit_reply_markup()
 
     await vk_interface.mark_vk_msg_as_read(tg_chat_id=usr.id, vk_msg_id=vk_msg_id)
-    if isinstance(callback_query.message, Message):
+    if isinstance(callback_query.message, aio_types. Message):
         await callback_query.message.edit_reply_markup()
     if msg:
         await msg.delete()
@@ -246,12 +246,12 @@ class HandlerVKThings:
 
     # region get_tg_msg_text
     @staticmethod
-    def get_text_from_tg_message(message: Message) -> str:
+    def get_text_from_tg_message(message: aio_types. Message) -> str:
         return HandlerVKThings.escape_regex.sub("\\1", message.md_text)
 
     @staticmethod
     async def maybe_message(
-        message: Message,
+        message: aio_types. Message,
         widget: MessageInput,
         dialog_manager: DialogManager,
     ) -> None:
@@ -396,16 +396,16 @@ class HandlerVKThings:
     @rt.message(Command("start_polling"))
     @staticmethod
     async def start_polling_shortcut(
-        message: pyro_types.Message,
+        message: aio_types.Message,
         dialog_manager: DialogManager,
     ) -> None:
         await dialog_manager.start(VKBotStates.POLLING)
-        await message.react([pyro_types.ReactionTypeEmoji(emoji="👍")])
+        await message.react([aio_types.ReactionTypeEmoji(emoji="👍")])
 
     @rt.message(Command("stop_polling"))
     @staticmethod
     async def stop_polling_shortcut(
-        message: pyro_types.Message,
+        message: aio_types.Message,
         dialog_manager: DialogManager,
     ) -> None:
         if message.from_user is not None:
@@ -414,7 +414,7 @@ class HandlerVKThings:
                 dialog_manager=dialog_manager,
             )
         await dialog_manager.switch_to(VKBotStates.BEFORE_POLLING)
-        await message.react([pyro_types.ReactionTypeEmoji(emoji="👍")])
+        await message.react([aio_types.ReactionTypeEmoji(emoji="👍")])
 
     maybe_input = MessageInput(maybe_message)
 
