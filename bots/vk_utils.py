@@ -175,18 +175,19 @@ async def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
 
     attachment_type: str = attachment.type
     media: dict[str, Any] = attachment.raw[attachment_type]
-    """shorthand for attachment.type[IDX].ATTACHMENT_TYPE"""
 
-    async def get_url() -> attachment_func_return_type:
-        return media["url"]
+    owner_id: int | None = media.get("author_id", media.get("owner_id", None))
 
-    audio = get_url
-    graffiti = get_url
-    link = get_url
+    async def get_from_url() -> attachment_func_return_type:
+        return media.get("url")
+
+    audio = get_from_url
+    graffiti = get_from_url
+    link = get_from_url
 
     async def default() -> attachment_func_return_type:
         return (
-            str(media.get("url", "")),
+            media.get("url", f"vk.ru/{attachment_type}{owner_id}_{media['id']}"),
             f"""•Неизвестное вложение {attachment_type!r}•""",
         )
 
@@ -211,7 +212,11 @@ async def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
         )
 
     async def video() -> attachment_func_return_type:
-        return media["player"], f'видео "{media["title"]}"'
+        player = media.get("player")
+        if player:
+            return player, f'видео "{media["title"]}"'
+
+        return universal_
 
     async def doc() -> attachment_func_return_type:
         return (media["url"], f'Документ "{media["title"]}"')
@@ -291,7 +296,7 @@ async def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
 
         suffix = f"Проголосовало человек: {answer_numbers}" if answer_numbers else ""
 
-        # NOTE: господи боже мой, универсальная ссылка вида `vk.com/{media_type}{media_author_id}_{media_id}`???
+        # NOTE: господи боже мой, универсальная ссылка вида `vk.vru/{media_type}{media_author_id}_{media_id}`???
         link = f"vk.com/poll{media['author_id']}_{media['id']}"
 
         return link, f"{prefix}\n{answers}\n{suffix}".strip()
@@ -328,7 +333,7 @@ async def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
         callback = translate_dict.get(attachment_type, default)
         result: str | tuple[str, str] = await callback()
     except KeyError:
-        result = ("", f"""•Неизвестное вложение {attachment_type!r}•""")
+        result = (universal_url, f"""•Неизвестное вложение {attachment_type!r}•""")
         logger.exception("Didn't get item")
         # {ex.args[0]}. {attachment=}, {media=}")
 
@@ -338,8 +343,13 @@ async def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
 
     elif isinstance(result, tuple):  # pyright: ignore[reportUnnecessaryIsInstance]
         url, attachment_type = result
-        url: str = clean_url(url)
+        if url is None:
+            url = universal_url
+        else:
+            url: str = clean_url(url)
         to_return = (url, attachment_type)
+    elif result is None:
+        to_return = universal_url, attachment_type
     else:
         msg = f"Unknown type {type(result)}!"
         raise TypeError(msg)

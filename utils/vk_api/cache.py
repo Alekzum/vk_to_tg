@@ -1,7 +1,9 @@
+import asyncio
 import json
 import pathlib
 import pickle
 from abc import abstractmethod
+from asyncio import iscoroutine
 from collections.abc import Sequence
 from typing import Any, Literal
 
@@ -47,7 +49,9 @@ class CacheLambda(MemoryCache):
     @abstractmethod
     def api_args(self, id: int) -> dict[str, Any]: ...
 
-    def response_parser(self, obj: Any, kwargs: dict[str, Any]) -> dict[str, Any]:
+    def response_parser(
+        self, obj: Any, kwargs: dict[str, Any],
+    ) -> dict[str, Any]:
         """Full object from raw response."""
         if isinstance(obj, list):
             return obj[0]
@@ -72,9 +76,14 @@ class CacheLambda(MemoryCache):
         """Saving full object in internal cache and returns title (or json string)."""
         kwargs = self.api_args(id)  # only one ID provided
 
-        raw_info: Any = await api.api.get_api()._vk.method(
-            self.api_method, values=kwargs,
+        raw_info: Any = await asyncio.to_thread(
+            api.api.get_api()._vk.method,
+            method=self.api_method,
+            values=kwargs,
         )
+        if iscoroutine(raw_info):
+            raw_info = await raw_info
+
         logger.debug(
             "update info",
             api_method=self.api_method,
@@ -191,7 +200,8 @@ class MessageCache(CacheLambda):
 class Caches(BaseModel):
     caches_file: pathlib.Path = Field(
         default_factory=lambda: pathlib.Path(__file__).parent.joinpath(
-            "data", "cache_async_functions.pkl",
+            "data",
+            "cache_async_functions.pkl",
         ),
     )
     user_cache: UserCache
@@ -326,14 +336,17 @@ class CacheMethods:
             return Message.model_validate_json(msg)
         except ValidationError:
             _status, msg = await self.caches.message_cache.update_info(
-                self.api, id=message_id,
+                self.api,
+                id=message_id,
             )
 
         if not msg:
             return msg
         return Message.model_validate_json(msg)
 
-    async def get_messages(self, message_ids: Sequence[int]) -> list[Message | None]:
+    async def get_messages(
+        self, message_ids: Sequence[int],
+    ) -> list[Message | None]:
         raw_messages = [
             await self.caches.message_cache.get(api=self.api, id=message_id)
             for message_id in message_ids
@@ -350,7 +363,9 @@ class CacheMethods:
         return await self.caches.group_cache.get(self.api, group_id)
 
     async def get_conversation(self, peer_id: int) -> dict[str, Any] | int:
-        json_conversation = await self.caches.conversation_cache.get(self.api, peer_id)
+        json_conversation = await self.caches.conversation_cache.get(
+            self.api, peer_id,
+        )
         return json.loads(json_conversation)
 
     async def get_dialog(

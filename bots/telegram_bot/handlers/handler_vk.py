@@ -4,10 +4,9 @@ import re
 from contextlib import suppress
 from typing import TYPE_CHECKING, Any, TypeIs, cast
 
-import aiogram
 from aiogram import Bot, F, Router, exceptions
 from aiogram.filters import Command
-from aiogram.types import CallbackQuery, Message, ReplyParameters
+from pyro_types import CallbackQuery, Message, ReplyParameters
 from aiogram_dialog import (
     BaseDialogManager,
     BgManagerFactory,
@@ -40,7 +39,7 @@ from utils.vk_api import get_vk_api
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from pyrogram import types
+    from pyrogram import types as pyro_types
 
 logger = getLogger(__name__)
 rt = Router(name=__name__)
@@ -82,21 +81,24 @@ async def read_message(callback_query: CallbackQuery, data: list[str]) -> Any:
     if vk_peer_id is None:
         logger.warning("No dialogue", callback_data=data, vk_peer_id=vk_peer_id)
         return await answer("Не найден диалог")
+
     if vk_msg_id is None:
         logger.warning("No message", callback_data=data, vk_msg_id=vk_msg_id)
         return await answer("Не найдено сообщение диалога")
+
     conversation = await api.get_conversation(peer_id=vk_peer_id)
     if not conversation:
         logger.warning("No dialogue", callback_data=data, vk_peer_id=vk_peer_id)
         return await answer("Не найден диалог")
+    
     if isinstance(conversation, int):
         logger.warning(
             "No dialogue's detail info",
             callback_data=data,
             vk_peer_id=vk_peer_id,
         )
-        api.cache
         return await answer("Не найдена подробная информация про данный диалог.")
+    
     if conversation["in_read"] >= vk_msg_id:
         if isinstance(callback_query.message, Message):
             await callback_query.message.edit_reply_markup()
@@ -106,6 +108,7 @@ async def read_message(callback_query: CallbackQuery, data: list[str]) -> Any:
     if not vk_message:
         logger.warning("No message", callback_data=data, vk_msg_id=vk_msg_id)
         return await answer("Не найдено сообщение")
+    
     if vk_message.peer_id != vk_peer_id:
         logger.warning("No dialogue", callback_data=data, vk_peer_id=vk_peer_id)
         return await answer("Неверный идентификатор диалога у сообщения (как-то)")
@@ -207,7 +210,8 @@ async def run_task(bot: Bot, user_id: int, bg_manager: BaseDialogManager) -> Non
     polling_state_manager = UserSettingsManager(user_id).polling_state
     # breakpoint()
     task_done_callback: Callable[
-        ..., asyncio.Task[types.Message | None],
+        ...,
+        asyncio.Task[pyro_types.Message | None],
     ] = await prepare_done_callback(user_id=config.chat_id, bg_manager=bg_manager)
     if not config.polling_state:
         await polling_state_manager.set(True)
@@ -215,7 +219,8 @@ async def run_task(bot: Bot, user_id: int, bg_manager: BaseDialogManager) -> Non
         # msg = \
         await bot.send_message(config.chat_id, "Начато получение сообщений...")
         task = create_task_helper(
-            main(config.chat_id), name=f"polling_{config.chat_id}",
+            main(config.chat_id),
+            name=f"polling_{config.chat_id}",
         )
         tasks[config.chat_id] = task
         # await task
@@ -246,7 +251,9 @@ class HandlerVKThings:
 
     @staticmethod
     async def maybe_message(
-        message: Message, widget: MessageInput, dialog_manager: DialogManager,
+        message: Message,
+        widget: MessageInput,
+        dialog_manager: DialogManager,
     ) -> None:
         if not (usr := message.from_user):
             await message.answer("Неизвестный пользователь")
@@ -266,7 +273,8 @@ class HandlerVKThings:
 
         if (rtm := message.reply_to_message) and (
             vk_id := await vk_interface.get_vk_id(
-                tg_chat_id=message.chat.id, tg_msg_id=rtm.message_id,
+                tg_chat_id=message.chat.id,
+                tg_msg_id=rtm.message_id,
             )
         ):
             msg_to = vk_id
@@ -302,11 +310,14 @@ class HandlerVKThings:
     # region on_menu
     @staticmethod
     async def on_before_polling(
-        dialog_manager: DialogManager, *_: Any, **__: Any,
+        dialog_manager: DialogManager,
+        *_: Any,
+        **__: Any,
     ) -> dict[str, Any]:
         user = await load_user_from_data(dialog_manager=dialog_manager)
         middleware_data: dict[str, Any] = cast(
-            "dict[str, Any]", dialog_manager.middleware_data,
+            "dict[str, Any]",
+            dialog_manager.middleware_data,
         )
         bot: Bot = middleware_data["bot"]
         assert user
@@ -349,7 +360,10 @@ class HandlerVKThings:
     # region on_start_polling
     @staticmethod
     async def on_polling(
-        bot: Bot, dialog_manager: DialogManager, *args: Any, **kwargs: Any,
+        bot: Bot,
+        dialog_manager: DialogManager,
+        *args: Any,
+        **kwargs: Any,
     ):
         user = await load_user_from_data(dialog_manager=dialog_manager)
         assert user
@@ -382,20 +396,25 @@ class HandlerVKThings:
     @rt.message(Command("start_polling"))
     @staticmethod
     async def start_polling_shortcut(
-        message: aiogram.types.Message, dialog_manager: DialogManager,
+        message: pyro_types.Message,
+        dialog_manager: DialogManager,
     ) -> None:
         await dialog_manager.start(VKBotStates.POLLING)
+        await message.react([pyro_types.ReactionTypeEmoji(emoji="👍")])
 
     @rt.message(Command("stop_polling"))
     @staticmethod
     async def stop_polling_shortcut(
-        message: aiogram.types.Message, dialog_manager: DialogManager,
+        message: pyro_types.Message,
+        dialog_manager: DialogManager,
     ) -> None:
         if message.from_user is not None:
             await save_user_to_data(
-                user=message.from_user, dialog_manager=dialog_manager,
+                user=message.from_user,
+                dialog_manager=dialog_manager,
             )
         await dialog_manager.switch_to(VKBotStates.BEFORE_POLLING)
+        await message.react([pyro_types.ReactionTypeEmoji(emoji="👍")])
 
     maybe_input = MessageInput(maybe_message)
 

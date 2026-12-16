@@ -1,9 +1,3 @@
-# my things
-data
-test*.py
-__archive__
-*.log
-logs/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
@@ -166,8 +160,15 @@ cython_debug/
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 .idea/
 
+# my things
+data
+test*.py
+__archive__
+*.log
+logs/
 ___*.py
 log.log
 *.json
 *.db
 *.session
+*.txt

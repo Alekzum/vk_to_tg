@@ -239,26 +239,28 @@ async def on_edit_message(event: Event, api: VKApi, tg_client: MyTelegram) -> No
     previous_message = full_previous_message = None
     pair_for_dict = get_pair_for_dict(event)
     if pair_for_dict and pair_for_dict in messages_cache:
-        previous_message = messages_cache[pair_for_dict]
+        previous_message = messages_cache.get(pair_for_dict)
         full_previous_message = full_messages_cache.get(pair_for_dict)
 
     string = f"[redacted] {text}"
-    if pair_for_dict:
-        messages_cache[pair_for_dict] = text
 
-    if text == previous_message:
-        logger.debug("skip - equal strings")
-        return None
     logger.info("Redacted text", text=text)
     logger.debug(
         "Redacted text",
         event_object=event.__dict__,
         text=text,
-        prev_msg=previous_message,
-        full_prev_msg=getattr(full_previous_message, "__dict__", None),
+        prev_msg={x:y for (x,y) in getattr(previous_message, "__dict__", {}).items() if x[0]!="_"},
+        full_prev_msg={x:y for (x,y) in getattr(full_previous_message, "__dict__", {}).items() if x[0]!="_"},
     )
 
+    if text == previous_message:
+        logger.debug("skip - equal strings", text=text, previous_message=previous_message)
+        return None
+
     await send_to_chat(event, tg_client, string)
+    if pair_for_dict:
+        messages_cache[pair_for_dict] = text
+
     return None
 
 

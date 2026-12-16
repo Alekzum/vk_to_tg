@@ -1,0 +1,36 @@
+[project]
+name = "vkontaktetotelegrambot"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Alekzum", email = "68947902+Alekzum@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "aiogram>=3.32.0",
+    "aiogram-dialog>=2.6.0",
+    "aiogram-sqlite-storage>=1.0.1",
+    "aiosqlite>=0.22.1",
+    "cryptography>=50.0.2",
+    "httpx>=0.28.1",
+    "kuricrypt>=0.1.2",
+    "kurigram>=2.2.27",
+    "my-logging",
+    "pip>=26.3",
+    "python-dotenv[cli]>=1.2.4",
+    "structlog>=26.1.0",
+    "types-requests>=2.33.0.20261030",
+    "vk-api>=11.10.1",
+    "vkbottle>=4.11.0",
+]
+
+[project.scripts]
+vkontaktetotelegrambot = "vkontaktetotelegrambot:main"
+
+[build-system]
+requires = ["uv_build>=0.12.23,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+my-logging = { git = "https://gist.github.com/Alekzum/63b4b522ab3a0e3de3c8a1958fa7451b" }

@@ -83,6 +83,6 @@ logger = getLogger(__name__)
 
 
 if __name__ == "__main__":
-    setup_loggers(ignore_stacks=["aiogram_dialog"])
+    setup_loggers(ignore_stacks=["aiogram_dialog", "bots.telegram_bot.utils.dialogs"])
     logger.info("Запуск бота...")
     asyncio.run(main(), debug=bool(IS_LOUD))

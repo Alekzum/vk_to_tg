@@ -1,5 +1,7 @@
 # meta
+import asyncio
 from abc import ABCMeta, abstractmethod
+from asyncio import iscoroutine
 from collections.abc import Callable, Sequence
 from inspect import iscoroutinefunction
 from typing import (
@@ -10,6 +12,7 @@ from typing import (
 )
 
 import structlog
+from vk_api import vk_api
 
 from utils.interface.user_settings import UserSettingsManager
 
@@ -121,7 +124,8 @@ class VKApiMeta[MT = MessageMeta](metaclass=ABCMeta):
     async def get_message(self, message_ids: int) -> MT | None: ...
     @overload
     async def get_message(
-        self, message_ids: Sequence[int],
+        self,
+        message_ids: Sequence[int],
     ) -> Sequence[MT | None]: ...
     @abstractmethod
     async def get_message(
@@ -144,16 +148,16 @@ class VKApi(VKApiMeta):
         from .cache import CacheMethods
 
         super().__init__(user_id)
-        self.token = ""
         self.cache = CacheMethods(self)
 
-    async def init(self) -> None:
+    async def init(
+        self, cls: type[AsyncVkApi] | type[vk_api.VkApi] = AsyncVkApi,
+    ) -> None:
         token = await self.manager.token.get()
         if token is None:
             msg = "Didn't got access token"
             raise RuntimeError(msg)
-        self.token = token
-        self.api = AsyncVkApi(token=self.token)
+        self.api = AsyncVkApi(token=token)
 
     def _parse_message(self, raw) -> classes.Message:
         return classes.Message.model_validate(raw)  # pyright: ignore[reportReturnType]
@@ -175,9 +179,9 @@ class VKApi(VKApiMeta):
         if dialog_type == "email":
             dialog_type = "chat"
         return await self.cache.get_dialog(
-            peer_id=peer_id, dialog_type=dialog_type,
+            peer_id=peer_id,
+            dialog_type=dialog_type,
         )
-        return await get_dialog_name(api=self, dialog_id=peer_id)
 
     async def get_conversation(self, peer_id: int) -> dict[str, Any] | int:
         return await self.cache.get_conversation(peer_id=peer_id)
@@ -199,10 +203,13 @@ class VKApi(VKApiMeta):
         return await self.cache.get_messages(message_ids=message_ids)
 
     async def read_message(self, peer_id: int, message_id: int) -> bool:
-        return await self.api.method(
-            "messages.markAsRead",
-            {"peer_id": peer_id, "start_message_id": message_id},
+        result = await asyncio.to_thread(self.api.method,
+            method="messages.markAsRead",
+            values={"peer_id": peer_id, "start_message_id": message_id},
         )
+        if iscoroutine(result):
+            return await result
+        return result
 
 
 class VKApiBottle(VKApiMeta):
@@ -222,7 +229,7 @@ async def get_dialog_name(api: VKApiMeta[Any], dialog_id: int) -> str:
 
 async def get_vk_api(user_id: int):
     api = VKApi(user_id=user_id)
-    await api.init()
+    await api.init(cls=vk_api.VkApi)
     return api
 
 

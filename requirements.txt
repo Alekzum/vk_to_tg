@@ -1,12 +1,12 @@
-python-dotenv~=1.2.2
-httpx~=0.28.1
-aiogram_sqlite_storage~=1.0.1
-aiogram~=3.22.0
-Kurigram~=2.2.12
-vk-api~=11.10.0
-types-requests~=2.32.4.20250913
-aiosqlite~=0.21.0
-aiogram-dialog~=2.4.0
-vkbottle~=4.6.0
+python-dotenv  # ~=1.2.2
+httpx  # ~=0.28.1
+aiogram_sqlite_storage  # ~=1.0.1
+aiogram  # ~=3.22.0
+Kurigram  # ~=2.2.12
+vk-api  # ~=11.10.0
+types-requests  # ~=2.32.4.20250913
+aiosqlite  # ~=0.21.0
+aiogram-dialog  # ~=2.4.0
+# vkbottle  # ~=4.6.0
 my_logging@git+https://gist.github.com/Alekzum/63b4b522ab3a0e3de3c8a1958fa7451b
 

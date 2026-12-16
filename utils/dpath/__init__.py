@@ -34,7 +34,8 @@ _DEFAULT_SENTINEL = object()
 
 
 def _split_path(
-    path: Path, separator: str | None = "/",
+    path: Path,
+    separator: str | None = "/",
 ) -> list[PathSegment] | PathSegment:
     """Given a path and separator, return a tuple of segments. If path is
     already a non-leaf thing, return it.
@@ -314,7 +315,9 @@ def merge(
 
     def are_both_mutable(o1, o2) -> bool:
         mapP = isinstance(o1, MutableMapping) and isinstance(o2, MutableMapping)
-        seqP = isinstance(o1, MutableSequence) and isinstance(o2, MutableSequence)
+        seqP = isinstance(o1, MutableSequence) and isinstance(
+            o2, MutableSequence,
+        )
 
         return bool(mapP or seqP)
 
@@ -355,7 +358,9 @@ def merge(
             target = segments.get(dst, current_path)
 
             # If the types don't match, replace it.
-            if type(found) is not type(target) and not are_both_mutable(found, target):
+            if type(found) is not type(target) and not are_both_mutable(
+                found, target,
+            ):
                 segments.set(dst, current_path, found)
                 continue
 
