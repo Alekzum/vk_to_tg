@@ -23,7 +23,6 @@ from aiogram_dialog.widgets.kbd import (
     Row,
 )
 from aiogram_dialog.widgets.text import Const, Format, Multi
-from pyrogram import types as pyro_types
 from structlog import getLogger
 
 from bots.interface import MyTelegram
@@ -39,6 +38,8 @@ from utils.vk_api import get_vk_api
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from pyrogram import types as pyro_types
 
 
 logger = getLogger(__name__)
@@ -57,8 +58,8 @@ CHATS_PAGE_LEN = 6
 
 # region read_message
 @rt.callback_query(F.data.startswith("read") & F.data.split(":")[1:].as_("data"))
-async def read_message(callback_query: aio_types. CallbackQuery, data: list[str]) -> Any:
-    async def answer(text: str) -> aio_types. Message | None:
+async def read_message(callback_query: aio_types.CallbackQuery, data: list[str]) -> Any:
+    async def answer(text: str) -> aio_types.Message | None:
         with suppress(exceptions.TelegramBadRequest):
             await callback_query.answer(text)
         if callback_query.message:
@@ -100,7 +101,7 @@ async def read_message(callback_query: aio_types. CallbackQuery, data: list[str]
         return await answer("Не найдена подробная информация про данный диалог.")
 
     if conversation["in_read"] >= vk_msg_id:
-        if isinstance(callback_query.message, aio_types. Message):
+        if isinstance(callback_query.message, aio_types.Message):
             await callback_query.message.edit_reply_markup()
         return await answer("Сообщение уже прочитано")
 
@@ -115,11 +116,11 @@ async def read_message(callback_query: aio_types. CallbackQuery, data: list[str]
 
     msg = await answer("Reading message...")
     await api.read_message(peer_id=vk_peer_id, message_id=vk_msg_id)
-    if isinstance(callback_query.message, aio_types. Message):
+    if isinstance(callback_query.message, aio_types.Message):
         await callback_query.message.edit_reply_markup()
 
     await vk_interface.mark_vk_msg_as_read(tg_chat_id=usr.id, vk_msg_id=vk_msg_id)
-    if isinstance(callback_query.message, aio_types. Message):
+    if isinstance(callback_query.message, aio_types.Message):
         await callback_query.message.edit_reply_markup()
     if msg:
         await msg.delete()
@@ -246,12 +247,12 @@ class HandlerVKThings:
 
     # region get_tg_msg_text
     @staticmethod
-    def get_text_from_tg_message(message: aio_types. Message) -> str:
+    def get_text_from_tg_message(message: aio_types.Message) -> str:
         return HandlerVKThings.escape_regex.sub("\\1", message.md_text)
 
     @staticmethod
     async def maybe_message(
-        message: aio_types. Message,
+        message: aio_types.Message,
         widget: MessageInput,
         dialog_manager: DialogManager,
     ) -> None:

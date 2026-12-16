@@ -1425,597 +1425,608 @@ CPY001 Missing copyright notice at top of file
 --> bots\telegram_bot\handlers\handler_vk.py:1:1
 
 C901 `read_message` is too complex (14 > 10)
-  --> bots\telegram_bot\handlers\handler_vk.py:60:11
+  --> bots\telegram_bot\handlers\handler_vk.py:61:11
    |
-58 | # region read_message
-59 | @rt.callback_query(F.data.startswith("read") & F.data.split(":")[1:].as_("data"))
-60 | async def read_message(callback_query: CallbackQuery, data: list[str]) -> Any:
+59 | # region read_message
+60 | @rt.callback_query(F.data.startswith("read") & F.data.split(":")[1:].as_("data"))
+61 | async def read_message(callback_query: aio_types.CallbackQuery, data: list[str]) -> Any:
    |           ^^^^^^^^^^^^
-61 |     async def answer(text: str) -> Message | None:
-62 |         with suppress(exceptions.TelegramBadRequest):
+62 |     async def answer(text: str) -> aio_types.Message | None:
+63 |         with suppress(exceptions.TelegramBadRequest):
    |
 
 PLR0911 Too many return statements (8 > 6)
-  --> bots\telegram_bot\handlers\handler_vk.py:60:11
+  --> bots\telegram_bot\handlers\handler_vk.py:61:11
    |
-58 | # region read_message
-59 | @rt.callback_query(F.data.startswith("read") & F.data.split(":")[1:].as_("data"))
-60 | async def read_message(callback_query: CallbackQuery, data: list[str]) -> Any:
+59 | # region read_message
+60 | @rt.callback_query(F.data.startswith("read") & F.data.split(":")[1:].as_("data"))
+61 | async def read_message(callback_query: aio_types.CallbackQuery, data: list[str]) -> Any:
    |           ^^^^^^^^^^^^
-61 |     async def answer(text: str) -> Message | None:
-62 |         with suppress(exceptions.TelegramBadRequest):
+62 |     async def answer(text: str) -> aio_types.Message | None:
+63 |         with suppress(exceptions.TelegramBadRequest):
    |
 
 D103 Missing docstring in public function
-  --> bots\telegram_bot\handlers\handler_vk.py:60:11
+  --> bots\telegram_bot\handlers\handler_vk.py:61:11
    |
-58 | # region read_message
-59 | @rt.callback_query(F.data.startswith("read") & F.data.split(":")[1:].as_("data"))
-60 | async def read_message(callback_query: CallbackQuery, data: list[str]) -> Any:
+59 | # region read_message
+60 | @rt.callback_query(F.data.startswith("read") & F.data.split(":")[1:].as_("data"))
+61 | async def read_message(callback_query: aio_types.CallbackQuery, data: list[str]) -> Any:
    |           ^^^^^^^^^^^^
-61 |     async def answer(text: str) -> Message | None:
-62 |         with suppress(exceptions.TelegramBadRequest):
+62 |     async def answer(text: str) -> aio_types.Message | None:
+63 |         with suppress(exceptions.TelegramBadRequest):
    |
 
 ANN401 Dynamically typed expressions (typing.Any) are disallowed in `read_message`
-  --> bots\telegram_bot\handlers\handler_vk.py:60:75
+  --> bots\telegram_bot\handlers\handler_vk.py:61:85
    |
-58 | # region read_message
-59 | @rt.callback_query(F.data.startswith("read") & F.data.split(":")[1:].as_("data"))
-60 | async def read_message(callback_query: CallbackQuery, data: list[str]) -> Any:
-   |                                                                           ^^^
-61 |     async def answer(text: str) -> Message | None:
-62 |         with suppress(exceptions.TelegramBadRequest):
+59 | # region read_message
+60 | @rt.callback_query(F.data.startswith("read") & F.data.split(":")[1:].as_("data"))
+61 | async def read_message(callback_query: aio_types.CallbackQuery, data: list[str]) -> Any:
+   |                                                                                     ^^^
+62 |     async def answer(text: str) -> aio_types.Message | None:
+63 |         with suppress(exceptions.TelegramBadRequest):
+   |
+
+F821 Undefined name `ReplyParameters`
+  --> bots\telegram_bot\handlers\handler_vk.py:68:34
+   |
+66 |             return await callback_query.message.answer(
+67 |                 text,
+68 |                 reply_parameters=ReplyParameters(
+   |                                  ^^^^^^^^^^^^^^^
+69 |                     message_id=callback_query.message.message_id,
+70 |                 ),
    |
 
 ERA001 Found commented-out code
-  --> bots\telegram_bot\handlers\handler_vk.py:74:5
+  --> bots\telegram_bot\handlers\handler_vk.py:75:5
    |
-73 |     usr = callback_query.from_user
-74 |     # usr = msg.from_user.id
+74 |     usr = callback_query.from_user
+75 |     # usr = msg.from_user.id
    |     ^^^^^^^^^^^^^^^^^^^^^^^^
-75 |     logger.debug("read_message", user_id={usr.id})
-76 |     vk_peer_id = int(data[0]) if data[0] else None
+76 |     logger.debug("read_message", user_id={usr.id})
+77 |     vk_peer_id = int(data[0]) if data[0] else None
    |
 help: Remove commented-out code
 
 RUF001 String contains ambiguous `Н` (CYRILLIC CAPITAL LETTER EN). Did you mean `H` (LATIN CAPITAL LETTER H)?
-  --> bots\telegram_bot\handlers\handler_vk.py:83:30
+  --> bots\telegram_bot\handlers\handler_vk.py:84:30
    |
-81 |     if vk_peer_id is None:
-82 |         logger.warning("No dialogue", callback_data=data, vk_peer_id=vk_peer_id)
-83 |         return await answer("Не найден диалог")
+82 |     if vk_peer_id is None:
+83 |         logger.warning("No dialogue", callback_data=data, vk_peer_id=vk_peer_id)
+84 |         return await answer("Не найден диалог")
    |                              ^
-84 |
-85 |     if vk_msg_id is None:
+85 |
+86 |     if vk_msg_id is None:
    |
 
 RUF001 String contains ambiguous `е` (CYRILLIC SMALL LETTER IE). Did you mean `e` (LATIN SMALL LETTER E)?
-  --> bots\telegram_bot\handlers\handler_vk.py:83:31
+  --> bots\telegram_bot\handlers\handler_vk.py:84:31
    |
-81 |     if vk_peer_id is None:
-82 |         logger.warning("No dialogue", callback_data=data, vk_peer_id=vk_peer_id)
-83 |         return await answer("Не найден диалог")
+82 |     if vk_peer_id is None:
+83 |         logger.warning("No dialogue", callback_data=data, vk_peer_id=vk_peer_id)
+84 |         return await answer("Не найден диалог")
    |                               ^
-84 |
-85 |     if vk_msg_id is None:
+85 |
+86 |     if vk_msg_id is None:
    |
 
 RUF001 String contains ambiguous `Н` (CYRILLIC CAPITAL LETTER EN). Did you mean `H` (LATIN CAPITAL LETTER H)?
-  --> bots\telegram_bot\handlers\handler_vk.py:87:30
+  --> bots\telegram_bot\handlers\handler_vk.py:88:30
    |
-85 |     if vk_msg_id is None:
-86 |         logger.warning("No message", callback_data=data, vk_msg_id=vk_msg_id)
-87 |         return await answer("Не найдено сообщение диалога")
+86 |     if vk_msg_id is None:
+87 |         logger.warning("No message", callback_data=data, vk_msg_id=vk_msg_id)
+88 |         return await answer("Не найдено сообщение диалога")
    |                              ^
-88 |
-89 |     conversation = await api.get_conversation(peer_id=vk_peer_id)
+89 |
+90 |     conversation = await api.get_conversation(peer_id=vk_peer_id)
    |
 
 RUF001 String contains ambiguous `е` (CYRILLIC SMALL LETTER IE). Did you mean `e` (LATIN SMALL LETTER E)?
-  --> bots\telegram_bot\handlers\handler_vk.py:87:31
+  --> bots\telegram_bot\handlers\handler_vk.py:88:31
    |
-85 |     if vk_msg_id is None:
-86 |         logger.warning("No message", callback_data=data, vk_msg_id=vk_msg_id)
-87 |         return await answer("Не найдено сообщение диалога")
+86 |     if vk_msg_id is None:
+87 |         logger.warning("No message", callback_data=data, vk_msg_id=vk_msg_id)
+88 |         return await answer("Не найдено сообщение диалога")
    |                               ^
-88 |
-89 |     conversation = await api.get_conversation(peer_id=vk_peer_id)
+89 |
+90 |     conversation = await api.get_conversation(peer_id=vk_peer_id)
    |
 
 RUF001 String contains ambiguous `Н` (CYRILLIC CAPITAL LETTER EN). Did you mean `H` (LATIN CAPITAL LETTER H)?
-  --> bots\telegram_bot\handlers\handler_vk.py:92:30
+  --> bots\telegram_bot\handlers\handler_vk.py:93:30
    |
-90 |     if not conversation:
-91 |         logger.warning("No dialogue", callback_data=data, vk_peer_id=vk_peer_id)
-92 |         return await answer("Не найден диалог")
+91 |     if not conversation:
+92 |         logger.warning("No dialogue", callback_data=data, vk_peer_id=vk_peer_id)
+93 |         return await answer("Не найден диалог")
    |                              ^
-93 |
-94 |     if isinstance(conversation, int):
+94 |
+95 |     if isinstance(conversation, int):
    |
 
 RUF001 String contains ambiguous `е` (CYRILLIC SMALL LETTER IE). Did you mean `e` (LATIN SMALL LETTER E)?
-  --> bots\telegram_bot\handlers\handler_vk.py:92:31
+  --> bots\telegram_bot\handlers\handler_vk.py:93:31
    |
-90 |     if not conversation:
-91 |         logger.warning("No dialogue", callback_data=data, vk_peer_id=vk_peer_id)
-92 |         return await answer("Не найден диалог")
+91 |     if not conversation:
+92 |         logger.warning("No dialogue", callback_data=data, vk_peer_id=vk_peer_id)
+93 |         return await answer("Не найден диалог")
    |                               ^
-93 |
-94 |     if isinstance(conversation, int):
+94 |
+95 |     if isinstance(conversation, int):
    |
 
 RUF001 String contains ambiguous `Н` (CYRILLIC CAPITAL LETTER EN). Did you mean `H` (LATIN CAPITAL LETTER H)?
-   --> bots\telegram_bot\handlers\handler_vk.py:100:30
+   --> bots\telegram_bot\handlers\handler_vk.py:101:30
     |
- 98 |             vk_peer_id=vk_peer_id,
- 99 |         )
-100 |         return await answer("Не найдена подробная информация про данный диалог.")
+ 99 |             vk_peer_id=vk_peer_id,
+100 |         )
+101 |         return await answer("Не найдена подробная информация про данный диалог.")
     |                              ^
-101 |
-102 |     if conversation["in_read"] >= vk_msg_id:
+102 |
+103 |     if conversation["in_read"] >= vk_msg_id:
     |
 
 RUF001 String contains ambiguous `е` (CYRILLIC SMALL LETTER IE). Did you mean `e` (LATIN SMALL LETTER E)?
-   --> bots\telegram_bot\handlers\handler_vk.py:100:31
+   --> bots\telegram_bot\handlers\handler_vk.py:101:31
     |
- 98 |             vk_peer_id=vk_peer_id,
- 99 |         )
-100 |         return await answer("Не найдена подробная информация про данный диалог.")
+ 99 |             vk_peer_id=vk_peer_id,
+100 |         )
+101 |         return await answer("Не найдена подробная информация про данный диалог.")
     |                               ^
-101 |
-102 |     if conversation["in_read"] >= vk_msg_id:
+102 |
+103 |     if conversation["in_read"] >= vk_msg_id:
     |
 
 RUF001 String contains ambiguous `Н` (CYRILLIC CAPITAL LETTER EN). Did you mean `H` (LATIN CAPITAL LETTER H)?
-   --> bots\telegram_bot\handlers\handler_vk.py:110:30
+   --> bots\telegram_bot\handlers\handler_vk.py:111:30
     |
-108 |     if not vk_message:
-109 |         logger.warning("No message", callback_data=data, vk_msg_id=vk_msg_id)
-110 |         return await answer("Не найдено сообщение")
+109 |     if not vk_message:
+110 |         logger.warning("No message", callback_data=data, vk_msg_id=vk_msg_id)
+111 |         return await answer("Не найдено сообщение")
     |                              ^
-111 |
-112 |     if vk_message.peer_id != vk_peer_id:
+112 |
+113 |     if vk_message.peer_id != vk_peer_id:
     |
 
 RUF001 String contains ambiguous `е` (CYRILLIC SMALL LETTER IE). Did you mean `e` (LATIN SMALL LETTER E)?
-   --> bots\telegram_bot\handlers\handler_vk.py:110:31
+   --> bots\telegram_bot\handlers\handler_vk.py:111:31
     |
-108 |     if not vk_message:
-109 |         logger.warning("No message", callback_data=data, vk_msg_id=vk_msg_id)
-110 |         return await answer("Не найдено сообщение")
+109 |     if not vk_message:
+110 |         logger.warning("No message", callback_data=data, vk_msg_id=vk_msg_id)
+111 |         return await answer("Не найдено сообщение")
     |                               ^
-111 |
-112 |     if vk_message.peer_id != vk_peer_id:
+112 |
+113 |     if vk_message.peer_id != vk_peer_id:
     |
 
 RUF001 String contains ambiguous `у` (CYRILLIC SMALL LETTER U). Did you mean `y` (LATIN SMALL LETTER Y)?
-   --> bots\telegram_bot\handlers\handler_vk.py:114:61
+   --> bots\telegram_bot\handlers\handler_vk.py:115:61
     |
-112 |     if vk_message.peer_id != vk_peer_id:
-113 |         logger.warning("No dialogue", callback_data=data, vk_peer_id=vk_peer_id)
-114 |         return await answer("Неверный идентификатор диалога у сообщения (как-то)")
+113 |     if vk_message.peer_id != vk_peer_id:
+114 |         logger.warning("No dialogue", callback_data=data, vk_peer_id=vk_peer_id)
+115 |         return await answer("Неверный идентификатор диалога у сообщения (как-то)")
     |                                                             ^
-115 |
-116 |     msg = await answer("Reading message...")
+116 |
+117 |     msg = await answer("Reading message...")
     |
 
 ANN201 Missing return type annotation for public function `prepare_done_callback`
-   --> bots\telegram_bot\handlers\handler_vk.py:130:11
+   --> bots\telegram_bot\handlers\handler_vk.py:131:11
     |
-129 | # region start_polls
-130 | async def prepare_done_callback(user_id: int, bg_manager: BaseDialogManager):
+130 | # region start_polls
+131 | async def prepare_done_callback(user_id: int, bg_manager: BaseDialogManager):
     |           ^^^^^^^^^^^^^^^^^^^^^
-131 |     """Maker for function to `task.add_done_callback()`.
-132 |     It'll check - VK fetcher finished with exception or not.
+132 |     """Maker for function to `task.add_done_callback()`.
+133 |     It'll check - VK fetcher finished with exception or not.
     |
 help: Add return type annotation
 
 D205 1 blank line required between summary line and description
-   --> bots\telegram_bot\handlers\handler_vk.py:131:5
+   --> bots\telegram_bot\handlers\handler_vk.py:132:5
     |
-129 |   # region start_polls
-130 |   async def prepare_done_callback(user_id: int, bg_manager: BaseDialogManager):
-131 | /     """Maker for function to `task.add_done_callback()`.
-132 | |     It'll check - VK fetcher finished with exception or not.
-133 | |
-134 | |     If it with exception then Background Dialog Manager will
-135 | |     set user's state/window into "before polling" and send
-136 | |     notification about exception
-137 | |
-138 | |     Else just send notification about success finish
-139 | |
-140 | |     Args:
-141 | |         user_id (int): User's ID
-142 | |         bg_manager (BaseDialogManager): Background dialog_manager
-143 | |
-144 | |     Returns:
-145 | |         Callable: Function to provide into `task.add_done_callback()`
-146 | |
-147 | |     """
+130 |   # region start_polls
+131 |   async def prepare_done_callback(user_id: int, bg_manager: BaseDialogManager):
+132 | /     """Maker for function to `task.add_done_callback()`.
+133 | |     It'll check - VK fetcher finished with exception or not.
+134 | |
+135 | |     If it with exception then Background Dialog Manager will
+136 | |     set user's state/window into "before polling" and send
+137 | |     notification about exception
+138 | |
+139 | |     Else just send notification about success finish
+140 | |
+141 | |     Args:
+142 | |         user_id (int): User's ID
+143 | |         bg_manager (BaseDialogManager): Background dialog_manager
+144 | |
+145 | |     Returns:
+146 | |         Callable: Function to provide into `task.add_done_callback()`
+147 | |
+148 | |     """
     | |_______^
-148 |       tg = MyTelegram(chat_id=user_id)
-149 |       await tg.init()
+149 |       tg = MyTelegram(chat_id=user_id)
+150 |       await tg.init()
     |
 help: Insert single blank line
 
 ANN401 Dynamically typed expressions (typing.Any) are disallowed in `obj`
-   --> bots\telegram_bot\handlers\handler_vk.py:151:27
+   --> bots\telegram_bot\handlers\handler_vk.py:152:27
     |
-149 |     await tg.init()
-150 |
-151 |     def is_exception(obj: Any) -> TypeIs[BaseException]:
+150 |     await tg.init()
+151 |
+152 |     def is_exception(obj: Any) -> TypeIs[BaseException]:
     |                           ^^^
-152 |         return isinstance(obj, BaseException)
+153 |         return isinstance(obj, BaseException)
     |
 
 ANN202 Missing return type annotation for private function `task_post_run`
-   --> bots\telegram_bot\handlers\handler_vk.py:154:9
+   --> bots\telegram_bot\handlers\handler_vk.py:155:9
     |
-152 |         return isinstance(obj, BaseException)
-153 |
-154 |     def task_post_run(future: asyncio.Task[Any]):
+153 |         return isinstance(obj, BaseException)
+154 |
+155 |     def task_post_run(future: asyncio.Task[Any]):
     |         ^^^^^^^^^^^^^
-155 |         if future.cancelled():
-156 |             ex = asyncio.CancelledError("cancelled")
+156 |         if future.cancelled():
+157 |             ex = asyncio.CancelledError("cancelled")
     |
 help: Add return type annotation
 
 E501 Line too long (94 > 88)
-   --> bots\telegram_bot\handlers\handler_vk.py:170:89
+   --> bots\telegram_bot\handlers\handler_vk.py:171:89
     |
-168 |                 return
-169 |             await tg.send_text(
-170 |                 f"Получение сообщений досрочно завершено из-за ошибки {html.escape(str(ex))}",
+169 |                 return
+170 |             await tg.send_text(
+171 |                 f"Получение сообщений досрочно завершено из-за ошибки {html.escape(str(ex))}",
     |                                                                                         ^^^^^^
-171 |             )
-172 |             await UserSettingsManager(user_id).state.set(False)
+172 |             )
+173 |             await UserSettingsManager(user_id).state.set(False)
     |
 
 D103 Missing docstring in public function
-   --> bots\telegram_bot\handlers\handler_vk.py:183:11
+   --> bots\telegram_bot\handlers\handler_vk.py:184:11
     |
-181 | # Polling
-182 | # @rt.startup()
-183 | async def start_polls(bot: Bot, dialog_bg_factory: BgManagerFactory) -> None:
+182 | # Polling
+183 | # @rt.startup()
+184 | async def start_polls(bot: Bot, dialog_bg_factory: BgManagerFactory) -> None:
     |           ^^^^^^^^^^^
-184 |     users = await get_users()
-185 |     for user in users:
+185 |     users = await get_users()
+186 |     for user in users:
     |
 
 E501 Line too long (89 > 88)
-   --> bots\telegram_bot\handlers\handler_vk.py:199:89
+   --> bots\telegram_bot\handlers\handler_vk.py:200:89
     |
-197 |         bot (Bot): Telegram bot
-198 |         user_id (int): User's ID
-199 |         bg_manager (BaseDialogManager): To provide into function `prepare_done_callback`\
+198 |         bot (Bot): Telegram bot
+199 |         user_id (int): User's ID
+200 |         bg_manager (BaseDialogManager): To provide into function `prepare_done_callback`\
     |                                                                                         ^
-200 |         for sending user into previous state in case of exception at running\
-201 |         VK fetcher
+201 |         for sending user into previous state in case of exception at running\
+202 |         VK fetcher
     |
 
 ERA001 Found commented-out code
-   --> bots\telegram_bot\handlers\handler_vk.py:211:5
+   --> bots\telegram_bot\handlers\handler_vk.py:212:5
     |
-209 |     )
-210 |     polling_state_manager = UserSettingsManager(user_id).polling_state
-211 |     # breakpoint()
+210 |     )
+211 |     polling_state_manager = UserSettingsManager(user_id).polling_state
+212 |     # breakpoint()
     |     ^^^^^^^^^^^^^^
-212 |     task_done_callback: Callable[
-213 |         ...,
+213 |     task_done_callback: Callable[
+214 |         ...,
     |
 help: Remove commented-out code
 
 ERA001 Found commented-out code
-   --> bots\telegram_bot\handlers\handler_vk.py:219:9
+   --> bots\telegram_bot\handlers\handler_vk.py:220:9
     |
-217 |         await polling_state_manager.set(True)
-218 |         logger.info("starting polling...", user_id=config.chat_id)
-219 |         # msg = \
+218 |         await polling_state_manager.set(True)
+219 |         logger.info("starting polling...", user_id=config.chat_id)
+220 |         # msg = \
     |         ^^^^^^^^^
-220 |         await bot.send_message(config.chat_id, "Начато получение сообщений...")
-221 |         task = create_task_helper(
+221 |         await bot.send_message(config.chat_id, "Начато получение сообщений...")
+222 |         task = create_task_helper(
     |
 help: Remove commented-out code
 
 D103 Missing docstring in public function
-   --> bots\telegram_bot\handlers\handler_vk.py:233:11
+   --> bots\telegram_bot\handlers\handler_vk.py:234:11
     |
-231 | # region stop_polls
-232 | # @rt.shutdown()
-233 | async def stop_polls(**kwargs) -> None:
+232 | # region stop_polls
+233 | # @rt.shutdown()
+234 | async def stop_polls(**kwargs) -> None:
     |           ^^^^^^^^^^
-234 |     logger.debug("checking on shutdown", kwargs=kwargs, len_tasks=len(tasks))
-235 |     if not tasks:
+235 |     logger.debug("checking on shutdown", kwargs=kwargs, len_tasks=len(tasks))
+236 |     if not tasks:
     |
 
 ANN003 Missing type annotation for `**kwargs`
-   --> bots\telegram_bot\handlers\handler_vk.py:233:22
+   --> bots\telegram_bot\handlers\handler_vk.py:234:22
     |
-231 | # region stop_polls
-232 | # @rt.shutdown()
-233 | async def stop_polls(**kwargs) -> None:
+232 | # region stop_polls
+233 | # @rt.shutdown()
+234 | async def stop_polls(**kwargs) -> None:
     |                      ^^^^^^^^
-234 |     logger.debug("checking on shutdown", kwargs=kwargs, len_tasks=len(tasks))
-235 |     if not tasks:
+235 |     logger.debug("checking on shutdown", kwargs=kwargs, len_tasks=len(tasks))
+236 |     if not tasks:
     |
 
 D101 Missing docstring in public class
-   --> bots\telegram_bot\handlers\handler_vk.py:244:7
+   --> bots\telegram_bot\handlers\handler_vk.py:245:7
     |
-244 | class HandlerVKThings:
+245 | class HandlerVKThings:
     |       ^^^^^^^^^^^^^^^
-245 |     escape_regex = re.compile(r"\\([\`\*\_\{\}\[\]\\(\)\#\+\-\.\!])")
+246 |     escape_regex = re.compile(r"\\([\`\*\_\{\}\[\]\\(\)\#\+\-\.\!])")
     |
 
 D102 Missing docstring in public method
-   --> bots\telegram_bot\handlers\handler_vk.py:249:9
+   --> bots\telegram_bot\handlers\handler_vk.py:250:9
     |
-247 |     # region get_tg_msg_text
-248 |     @staticmethod
-249 |     def get_text_from_tg_message(message: Message) -> str:
+248 |     # region get_tg_msg_text
+249 |     @staticmethod
+250 |     def get_text_from_tg_message(message: aio_types.Message) -> str:
     |         ^^^^^^^^^^^^^^^^^^^^^^^^
-250 |         return HandlerVKThings.escape_regex.sub("\\1", message.md_text)
+251 |         return HandlerVKThings.escape_regex.sub("\\1", message.md_text)
     |
 
 D102 Missing docstring in public method
-   --> bots\telegram_bot\handlers\handler_vk.py:253:15
+   --> bots\telegram_bot\handlers\handler_vk.py:254:15
     |
-252 |     @staticmethod
-253 |     async def maybe_message(
+253 |     @staticmethod
+254 |     async def maybe_message(
     |               ^^^^^^^^^^^^^
-254 |         message: Message,
-255 |         widget: MessageInput,
+255 |         message: aio_types.Message,
+256 |         widget: MessageInput,
     |
 
 ARG004 Unused static method argument: `widget`
-   --> bots\telegram_bot\handlers\handler_vk.py:255:9
+   --> bots\telegram_bot\handlers\handler_vk.py:256:9
     |
-253 |     async def maybe_message(
-254 |         message: Message,
-255 |         widget: MessageInput,
+254 |     async def maybe_message(
+255 |         message: aio_types.Message,
+256 |         widget: MessageInput,
     |         ^^^^^^
-256 |         dialog_manager: DialogManager,
-257 |     ) -> None:
+257 |         dialog_manager: DialogManager,
+258 |     ) -> None:
     |
 
 RUF001 String contains ambiguous `Н` (CYRILLIC CAPITAL LETTER EN). Did you mean `H` (LATIN CAPITAL LETTER H)?
-   --> bots\telegram_bot\handlers\handler_vk.py:288:22
+   --> bots\telegram_bot\handlers\handler_vk.py:289:22
     |
-286 |             else:
-287 |                 await message.answer(
-288 |                     "Не удалось получить информацию про это сообщение из ВК",
+287 |             else:
+288 |                 await message.answer(
+289 |                     "Не удалось получить информацию про это сообщение из ВК",
     |                      ^
-289 |                 )
+290 |                 )
     |
 
 RUF001 String contains ambiguous `е` (CYRILLIC SMALL LETTER IE). Did you mean `e` (LATIN SMALL LETTER E)?
-   --> bots\telegram_bot\handlers\handler_vk.py:288:23
+   --> bots\telegram_bot\handlers\handler_vk.py:289:23
     |
-286 |             else:
-287 |                 await message.answer(
-288 |                     "Не удалось получить информацию про это сообщение из ВК",
+287 |             else:
+288 |                 await message.answer(
+289 |                     "Не удалось получить информацию про это сообщение из ВК",
     |                       ^
-289 |                 )
+290 |                 )
     |
 
 RUF001 String contains ambiguous `В` (CYRILLIC CAPITAL LETTER VE). Did you mean `B` (LATIN CAPITAL LETTER B)?
-   --> bots\telegram_bot\handlers\handler_vk.py:288:74
+   --> bots\telegram_bot\handlers\handler_vk.py:289:74
     |
-286 |             else:
-287 |                 await message.answer(
-288 |                     "Не удалось получить информацию про это сообщение из ВК",
+287 |             else:
+288 |                 await message.answer(
+289 |                     "Не удалось получить информацию про это сообщение из ВК",
     |                                                                          ^
-289 |                 )
+290 |                 )
     |
 
 RUF001 String contains ambiguous `К` (CYRILLIC CAPITAL LETTER KA). Did you mean `K` (LATIN CAPITAL LETTER K)?
-   --> bots\telegram_bot\handlers\handler_vk.py:288:75
+   --> bots\telegram_bot\handlers\handler_vk.py:289:75
     |
-286 |             else:
-287 |                 await message.answer(
-288 |                     "Не удалось получить информацию про это сообщение из ВК",
+287 |             else:
+288 |                 await message.answer(
+289 |                     "Не удалось получить информацию про это сообщение из ВК",
     |                                                                           ^
-289 |                 )
+290 |                 )
     |
 
 ERA001 Found commented-out code
-   --> bots\telegram_bot\handlers\handler_vk.py:291:9
+   --> bots\telegram_bot\handlers\handler_vk.py:292:9
     |
-289 |                 )
-290 |
-291 |         # usr = msg.from_user.id
+290 |                 )
+291 |
+292 |         # usr = msg.from_user.id
     |         ^^^^^^^^^^^^^^^^^^^^^^^^
-292 |         logger.debug("maybe_answer", user_id={usr.id})
+293 |         logger.debug("maybe_answer", user_id={usr.id})
     |
 help: Remove commented-out code
 
 D102 Missing docstring in public method
-   --> bots\telegram_bot\handlers\handler_vk.py:312:15
+   --> bots\telegram_bot\handlers\handler_vk.py:313:15
     |
-310 |     # region on_menu
-311 |     @staticmethod
-312 |     async def on_before_polling(
+311 |     # region on_menu
+312 |     @staticmethod
+313 |     async def on_before_polling(
     |               ^^^^^^^^^^^^^^^^^
-313 |         dialog_manager: DialogManager,
-314 |         *_: Any,
+314 |         dialog_manager: DialogManager,
+315 |         *_: Any,
     |
 
 ANN401 Dynamically typed expressions (typing.Any) are disallowed in `*_`
-   --> bots\telegram_bot\handlers\handler_vk.py:314:13
+   --> bots\telegram_bot\handlers\handler_vk.py:315:13
     |
-312 |     async def on_before_polling(
-313 |         dialog_manager: DialogManager,
-314 |         *_: Any,
+313 |     async def on_before_polling(
+314 |         dialog_manager: DialogManager,
+315 |         *_: Any,
     |             ^^^
-315 |         **__: Any,
-316 |     ) -> dict[str, Any]:
+316 |         **__: Any,
+317 |     ) -> dict[str, Any]:
     |
 
 ANN401 Dynamically typed expressions (typing.Any) are disallowed in `**__`
-   --> bots\telegram_bot\handlers\handler_vk.py:315:15
+   --> bots\telegram_bot\handlers\handler_vk.py:316:15
     |
-313 |         dialog_manager: DialogManager,
-314 |         *_: Any,
-315 |         **__: Any,
+314 |         dialog_manager: DialogManager,
+315 |         *_: Any,
+316 |         **__: Any,
     |               ^^^
-316 |     ) -> dict[str, Any]:
-317 |         user = await load_user_from_data(dialog_manager=dialog_manager)
+317 |     ) -> dict[str, Any]:
+318 |         user = await load_user_from_data(dialog_manager=dialog_manager)
     |
 
 S101 Use of `assert` detected
-   --> bots\telegram_bot\handlers\handler_vk.py:323:9
+   --> bots\telegram_bot\handlers\handler_vk.py:324:9
     |
-321 |         )
-322 |         bot: Bot = middleware_data["bot"]
-323 |         assert user
+322 |         )
+323 |         bot: Bot = middleware_data["bot"]
+324 |         assert user
     |         ^^^^^^
-324 |         polling_state_manager = UserSettingsManager(user.id).polling_state
-325 |         polling_state = await polling_state_manager.get()
+325 |         polling_state_manager = UserSettingsManager(user.id).polling_state
+326 |         polling_state = await polling_state_manager.get()
     |
 
 RUF001 String contains ambiguous `Н` (CYRILLIC CAPITAL LETTER EN). Did you mean `H` (LATIN CAPITAL LETTER H)?
-   --> bots\telegram_bot\handlers\handler_vk.py:327:33
+   --> bots\telegram_bot\handlers\handler_vk.py:328:33
     |
-325 |         polling_state = await polling_state_manager.get()
-326 |         if polling_state is None:
-327 |             return {"message": "Не нашли необходимые данные :("}
+326 |         polling_state = await polling_state_manager.get()
+327 |         if polling_state is None:
+328 |             return {"message": "Не нашли необходимые данные :("}
     |                                 ^
-328 |
-329 |         ctx = dialog_manager.current_context()
+329 |
+330 |         ctx = dialog_manager.current_context()
     |
 
 RUF001 String contains ambiguous `е` (CYRILLIC SMALL LETTER IE). Did you mean `e` (LATIN SMALL LETTER E)?
-   --> bots\telegram_bot\handlers\handler_vk.py:327:34
+   --> bots\telegram_bot\handlers\handler_vk.py:328:34
     |
-325 |         polling_state = await polling_state_manager.get()
-326 |         if polling_state is None:
-327 |             return {"message": "Не нашли необходимые данные :("}
+326 |         polling_state = await polling_state_manager.get()
+327 |         if polling_state is None:
+328 |             return {"message": "Не нашли необходимые данные :("}
     |                                  ^
-328 |
-329 |         ctx = dialog_manager.current_context()
+329 |
+330 |         ctx = dialog_manager.current_context()
     |
 
 ANN205 Missing return type annotation for staticmethod `on_polling`
-   --> bots\telegram_bot\handlers\handler_vk.py:362:15
+   --> bots\telegram_bot\handlers\handler_vk.py:363:15
     |
-360 |     # region on_start_polling
-361 |     @staticmethod
-362 |     async def on_polling(
+361 |     # region on_start_polling
+362 |     @staticmethod
+363 |     async def on_polling(
     |               ^^^^^^^^^^
-363 |         bot: Bot,
-364 |         dialog_manager: DialogManager,
+364 |         bot: Bot,
+365 |         dialog_manager: DialogManager,
     |
 help: Add return type annotation
 
 D102 Missing docstring in public method
-   --> bots\telegram_bot\handlers\handler_vk.py:362:15
+   --> bots\telegram_bot\handlers\handler_vk.py:363:15
     |
-360 |     # region on_start_polling
-361 |     @staticmethod
-362 |     async def on_polling(
+361 |     # region on_start_polling
+362 |     @staticmethod
+363 |     async def on_polling(
     |               ^^^^^^^^^^
-363 |         bot: Bot,
-364 |         dialog_manager: DialogManager,
+364 |         bot: Bot,
+365 |         dialog_manager: DialogManager,
     |
 
 ARG004 Unused static method argument: `args`
-   --> bots\telegram_bot\handlers\handler_vk.py:365:10
+   --> bots\telegram_bot\handlers\handler_vk.py:366:10
     |
-363 |         bot: Bot,
-364 |         dialog_manager: DialogManager,
-365 |         *args: Any,
+364 |         bot: Bot,
+365 |         dialog_manager: DialogManager,
+366 |         *args: Any,
     |          ^^^^
-366 |         **kwargs: Any,
-367 |     ):
+367 |         **kwargs: Any,
+368 |     ):
     |
 
 ANN401 Dynamically typed expressions (typing.Any) are disallowed in `*args`
-   --> bots\telegram_bot\handlers\handler_vk.py:365:16
+   --> bots\telegram_bot\handlers\handler_vk.py:366:16
     |
-363 |         bot: Bot,
-364 |         dialog_manager: DialogManager,
-365 |         *args: Any,
+364 |         bot: Bot,
+365 |         dialog_manager: DialogManager,
+366 |         *args: Any,
     |                ^^^
-366 |         **kwargs: Any,
-367 |     ):
+367 |         **kwargs: Any,
+368 |     ):
     |
 
 ARG004 Unused static method argument: `kwargs`
-   --> bots\telegram_bot\handlers\handler_vk.py:366:11
+   --> bots\telegram_bot\handlers\handler_vk.py:367:11
     |
-364 |         dialog_manager: DialogManager,
-365 |         *args: Any,
-366 |         **kwargs: Any,
+365 |         dialog_manager: DialogManager,
+366 |         *args: Any,
+367 |         **kwargs: Any,
     |           ^^^^^^
-367 |     ):
-368 |         user = await load_user_from_data(dialog_manager=dialog_manager)
+368 |     ):
+369 |         user = await load_user_from_data(dialog_manager=dialog_manager)
     |
 
 ANN401 Dynamically typed expressions (typing.Any) are disallowed in `**kwargs`
-   --> bots\telegram_bot\handlers\handler_vk.py:366:19
+   --> bots\telegram_bot\handlers\handler_vk.py:367:19
     |
-364 |         dialog_manager: DialogManager,
-365 |         *args: Any,
-366 |         **kwargs: Any,
+365 |         dialog_manager: DialogManager,
+366 |         *args: Any,
+367 |         **kwargs: Any,
     |                   ^^^
-367 |     ):
-368 |         user = await load_user_from_data(dialog_manager=dialog_manager)
+368 |     ):
+369 |         user = await load_user_from_data(dialog_manager=dialog_manager)
     |
 
 S101 Use of `assert` detected
-   --> bots\telegram_bot\handlers\handler_vk.py:369:9
+   --> bots\telegram_bot\handlers\handler_vk.py:370:9
     |
-367 |     ):
-368 |         user = await load_user_from_data(dialog_manager=dialog_manager)
-369 |         assert user
+368 |     ):
+369 |         user = await load_user_from_data(dialog_manager=dialog_manager)
+370 |         assert user
     |         ^^^^^^
-370 |         polling_state_manager = UserSettingsManager(user.id).polling_state
-371 |         result = await polling_state_manager.get()
+371 |         polling_state_manager = UserSettingsManager(user.id).polling_state
+372 |         result = await polling_state_manager.get()
     |
 
 RUF001 String contains ambiguous `Н` (CYRILLIC CAPITAL LETTER EN). Did you mean `H` (LATIN CAPITAL LETTER H)?
-   --> bots\telegram_bot\handlers\handler_vk.py:373:33
+   --> bots\telegram_bot\handlers\handler_vk.py:374:33
     |
-371 |         result = await polling_state_manager.get()
-372 |         if result is None:
-373 |             return {"message": "Не нашли необходимые данные :("}
+372 |         result = await polling_state_manager.get()
+373 |         if result is None:
+374 |             return {"message": "Не нашли необходимые данные :("}
     |                                 ^
-374 |
-375 |         polling_state = result
+375 |
+376 |         polling_state = result
     |
 
 RUF001 String contains ambiguous `е` (CYRILLIC SMALL LETTER IE). Did you mean `e` (LATIN SMALL LETTER E)?
-   --> bots\telegram_bot\handlers\handler_vk.py:373:34
+   --> bots\telegram_bot\handlers\handler_vk.py:374:34
     |
-371 |         result = await polling_state_manager.get()
-372 |         if result is None:
-373 |             return {"message": "Не нашли необходимые данные :("}
+372 |         result = await polling_state_manager.get()
+373 |         if result is None:
+374 |             return {"message": "Не нашли необходимые данные :("}
     |                                  ^
-374 |
-375 |         polling_state = result
+375 |
+376 |         polling_state = result
     |
 
 D102 Missing docstring in public method
-   --> bots\telegram_bot\handlers\handler_vk.py:398:15
+   --> bots\telegram_bot\handlers\handler_vk.py:399:15
     |
-396 |     @rt.message(Command("start_polling"))
-397 |     @staticmethod
-398 |     async def start_polling_shortcut(
+397 |     @rt.message(Command("start_polling"))
+398 |     @staticmethod
+399 |     async def start_polling_shortcut(
     |               ^^^^^^^^^^^^^^^^^^^^^^
-399 |         message: pyro_types.Message,
-400 |         dialog_manager: DialogManager,
+400 |         message: aio_types.Message,
+401 |         dialog_manager: DialogManager,
     |
 
 D102 Missing docstring in public method
-   --> bots\telegram_bot\handlers\handler_vk.py:407:15
+   --> bots\telegram_bot\handlers\handler_vk.py:408:15
     |
-405 |     @rt.message(Command("stop_polling"))
-406 |     @staticmethod
-407 |     async def stop_polling_shortcut(
+406 |     @rt.message(Command("stop_polling"))
+407 |     @staticmethod
+408 |     async def stop_polling_shortcut(
     |               ^^^^^^^^^^^^^^^^^^^^^
-408 |         message: pyro_types.Message,
-409 |         dialog_manager: DialogManager,
+409 |         message: aio_types.Message,
+410 |         dialog_manager: DialogManager,
     |
 
 D100 Missing docstring in public module
@@ -17466,5 +17477,5 @@ D103 Missing docstring in public function
 232 |     await api.init(cls=vk_api.VkApi)
     |
 
-Found 1784 errors (29 fixed, 1755 remaining).
+Found 1758 errors (2 fixed, 1756 remaining).
 
