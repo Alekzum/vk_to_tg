@@ -5,6 +5,7 @@ from contextlib import suppress
 from typing import TYPE_CHECKING, Any, TypeIs, cast
 
 from aiogram import Bot, F, Router, exceptions
+from aiogram import types as aio_types
 from aiogram.filters import Command
 from aiogram_dialog import (
     BaseDialogManager,
@@ -396,16 +397,16 @@ class HandlerVKThings:
     @rt.message(Command("start_polling"))
     @staticmethod
     async def start_polling_shortcut(
-        message: pyro_types.Message,
+        message: aio_types.Message,
         dialog_manager: DialogManager,
     ) -> None:
         await dialog_manager.start(VKBotStates.POLLING)
-        await message.react([pyro_types.ReactionTypeEmoji(emoji="👍")])
+        await message.react([aio_types.ReactionTypeEmoji(emoji="👍")])
 
     @rt.message(Command("stop_polling"))
     @staticmethod
     async def stop_polling_shortcut(
-        message: pyro_types.Message,
+        message: aio_types.Message,
         dialog_manager: DialogManager,
     ) -> None:
         if message.from_user is not None:
@@ -414,7 +415,7 @@ class HandlerVKThings:
                 dialog_manager=dialog_manager,
             )
         await dialog_manager.switch_to(VKBotStates.BEFORE_POLLING)
-        await message.react([pyro_types.ReactionTypeEmoji(emoji="👍")])
+        await message.react([aio_types.ReactionTypeEmoji(emoji="👍")])
 
     maybe_input = MessageInput(maybe_message)
 
