@@ -8,5 +8,4 @@ __all__ = [
     "handlers",
     "main",
     "vk_utils",
-    "vk_utils",
 ]

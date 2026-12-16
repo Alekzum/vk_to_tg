@@ -176,7 +176,7 @@ async def get_attachment_info(attachment: Attachment) -> tuple[str, str]:
     attachment_type: str = attachment.type
     media: dict[str, Any] = attachment.raw[attachment_type]
 
-    owner_id: int | None = media.get("author_id", media.get("owner_id", None))
+    owner_id: int | None = media.get("author_id", media.get("owner_id"))
 
     async def get_from_url() -> attachment_func_return_type:
         return media.get("url")
@@ -374,7 +374,7 @@ async def parse_message(message: Message, api: VKApi, text_depth: int) -> str:
     text = html.unescape(message.text) or "*нет текста*"
 
     to_add: list[str] = []
-    action: None | MessageAction = getattr(message, "action", None)
+    action: MessageAction | None = getattr(message, "action", None)
     if action:
         action_str = await action_to_string(action, api)
         to_add.append(action_str)

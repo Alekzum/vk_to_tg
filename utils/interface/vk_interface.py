@@ -80,7 +80,7 @@ async def get_vk_id(
     return to_return
 
 
-async def get_tg_id(tg_chat_id: int, vk_id: int) -> None | int:
+async def get_tg_id(tg_chat_id: int, vk_id: int) -> int | None:
     async with aiosqlite.connect(_DB_PATH) as con:
         cur = await con.cursor()
         await cur.execute(
@@ -134,7 +134,7 @@ async def mark_vk_msg_as_read(tg_chat_id: int, vk_msg_id: int) -> None:
         await con.commit()
 
 
-async def get_last_vk_id(tg_chat_id: int) -> None | int:
+async def get_last_vk_id(tg_chat_id: int) -> int | None:
     async with aiosqlite.connect(_DB_PATH) as con:
         cur = await con.cursor()
         await cur.execute(

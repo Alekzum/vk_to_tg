@@ -116,7 +116,7 @@ class CacheLambda(MemoryCache):
             try:
                 status, temp = await self.update_info(api, id)
                 if not status:
-                    logger.exception(
+                    logger.error(
                         "didn't got info",
                         id=id,
                         api_method=self.api_method,

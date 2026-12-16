@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, Any, TypeIs, cast
 
 from aiogram import Bot, F, Router, exceptions
 from aiogram.filters import Command
-from pyro_types import CallbackQuery, Message, ReplyParameters
 from aiogram_dialog import (
     BaseDialogManager,
     BgManagerFactory,
@@ -23,6 +22,8 @@ from aiogram_dialog.widgets.kbd import (
     Row,
 )
 from aiogram_dialog.widgets.text import Const, Format, Multi
+from pyro_types import CallbackQuery, Message, ReplyParameters
+from pyrogram import types as pyro_types
 from structlog import getLogger
 
 from bots.interface import MyTelegram
@@ -39,7 +40,6 @@ from utils.vk_api import get_vk_api
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from pyrogram import types as pyro_types
 
 logger = getLogger(__name__)
 rt = Router(name=__name__)
@@ -90,7 +90,7 @@ async def read_message(callback_query: CallbackQuery, data: list[str]) -> Any:
     if not conversation:
         logger.warning("No dialogue", callback_data=data, vk_peer_id=vk_peer_id)
         return await answer("Не найден диалог")
-    
+
     if isinstance(conversation, int):
         logger.warning(
             "No dialogue's detail info",
@@ -98,7 +98,7 @@ async def read_message(callback_query: CallbackQuery, data: list[str]) -> Any:
             vk_peer_id=vk_peer_id,
         )
         return await answer("Не найдена подробная информация про данный диалог.")
-    
+
     if conversation["in_read"] >= vk_msg_id:
         if isinstance(callback_query.message, Message):
             await callback_query.message.edit_reply_markup()
@@ -108,7 +108,7 @@ async def read_message(callback_query: CallbackQuery, data: list[str]) -> Any:
     if not vk_message:
         logger.warning("No message", callback_data=data, vk_msg_id=vk_msg_id)
         return await answer("Не найдено сообщение")
-    
+
     if vk_message.peer_id != vk_peer_id:
         logger.warning("No dialogue", callback_data=data, vk_peer_id=vk_peer_id)
         return await answer("Неверный идентификатор диалога у сообщения (как-то)")

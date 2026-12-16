@@ -61,7 +61,7 @@ async def send_message_in_chunks(bot: Bot, chat_id: int, text: str) -> None:
 T = TypeVar("T")
 
 
-async def retry_coroutine(
+async def retry_coroutine[T](
     func: Callable[..., Awaitable[T]],
     args: tuple = (),
     kwargs: dict | None = None,

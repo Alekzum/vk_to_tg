@@ -46,7 +46,7 @@ def create_task_helper(coroutine: Coroutine[Any, Any, Any], **kwargs: Any):
 
 
 def handle_exception(ex: Exception) -> None:
-    def format_key(k: Any) -> str | None | int | float | bool:
+    def format_key(k: Any) -> str | int | float | bool | None:
         return k if (k is None or isinstance(k, (str, int, float, bool))) else str(k)
 
     def limit_string(obj: Any):

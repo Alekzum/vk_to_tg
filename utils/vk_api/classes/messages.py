@@ -105,7 +105,7 @@ class MessageAction_(BaseModel):
     photo_: dict | None = Field(None, alias="photo")
 
     @property
-    def photo(self) -> None | Photo:
+    def photo(self) -> Photo | None:
         if self.photo_ is None or not self.photo_:
             return None
         return Photo(**self.photo_)

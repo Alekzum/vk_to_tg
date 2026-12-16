@@ -181,11 +181,13 @@ class BlacklistThings:
         for peer_id in raw_peers:
             pair = (await api.get_peer(peer_id), peer_id)
             if not isinstance(pair[0], str):
-                raise TypeError("Peer's name is not string", type(pair[0]))
-            elif not isinstance(pair[1], int):
-                raise TypeError("Peer's ID is not string", type(pair[1]))
+                msg = "Peer's name is not string"
+                raise TypeError(msg, type(pair[0]))
+            if not isinstance(pair[1], int):
+                msg = "Peer's ID is not string"
+                raise TypeError(msg, type(pair[1]))
             peers_to_find.append(pair)
-            
+
         peers: list[tuple[str, int]] = (
             []
             + [("_", -0)] * offset
@@ -596,7 +598,7 @@ class ResetSavedDataThings:
         **data: dict[str, Any],
     ) -> dict[str, Any]:
         if not isinstance(dialog_manager.event, types.CallbackQuery):
-            logger.exception(
+            logger.error(
                 f"wtf excepted CallbackQuery but got {type(dialog_manager.event)}",
                 event_object=dialog_manager.event,
             )

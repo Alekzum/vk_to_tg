@@ -141,10 +141,10 @@ async def _get_users() -> list[UserInfo]:
 
 async def _update_user(
     tg_id: int,
-    blacklist: str | Iterable[str | int] | None | Any = _UNSET,
-    pts: int | None | Any = _UNSET,
-    ts: int | None | Any = _UNSET,
-    pinned_message_id: int | None | Any = _UNSET,
+    blacklist: str | Iterable[str | int] | Any | None = _UNSET,
+    pts: int | Any | None = _UNSET,
+    ts: int | Any | None = _UNSET,
+    pinned_message_id: int | Any | None = _UNSET,
 ) -> None:
     values: dict[
         Literal[
@@ -221,7 +221,7 @@ async def _set_blacklist(tg_id: int, items: Iterable[str | int]) -> None:
         await con.commit()
 
 
-async def _get_blacklist(tg_id: int) -> None | set[str | int]:
+async def _get_blacklist(tg_id: int) -> set[str | int] | None:
     async with aiosqlite.connect(DB_PATH) as con:
         cur = await con.cursor()
         await cur.execute(
@@ -234,7 +234,7 @@ async def _get_blacklist(tg_id: int) -> None | set[str | int]:
     return to_return
 
 
-async def _get_token(tg_id: int) -> None | str:
+async def _get_token(tg_id: int) -> str | None:
     async with aiosqlite.connect(DB_PATH) as con:
         cur = await con.cursor()
         await cur.execute(
@@ -250,7 +250,7 @@ async def _get_token(tg_id: int) -> None | str:
     return token
 
 
-async def _set_token(tg_id: int, vk_token: str) -> None | str:
+async def _set_token(tg_id: int, vk_token: str) -> str | None:
     token = encrypt_string(vk_token)
     async with aiosqlite.connect(DB_PATH) as con:
         cur = await con.cursor()
@@ -265,7 +265,7 @@ async def _set_token(tg_id: int, vk_token: str) -> None | str:
     return None
 
 
-async def _get_state(tg_id: int) -> None | bool:
+async def _get_state(tg_id: int) -> bool | None:
     async with aiosqlite.connect(DB_PATH) as con:
         cur = await con.cursor()
         await cur.execute(
